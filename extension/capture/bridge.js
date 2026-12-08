@@ -4,6 +4,7 @@
   const page = () => ({ url: location.origin + location.pathname, title: document.title }); // no query or hash: may hold tokens
 
   let unanswered = 0;
+  let late = false; // this page was open before Peeriscope was there
 
   async function up(msg) {
     try {
@@ -25,8 +26,12 @@
     if (unanswered >= 3) toPage('stop');
   });
 
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type === 'start' || msg?.type === 'poll') { unanswered = 0; toPage(msg.type); }
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg?.type !== 'start' && msg?.type !== 'poll') return;
+    unanswered = 0;
+    toPage(msg.type);
+    late ||= Boolean(msg.late);
+    if (window === window.top) reply({ late }); // one answer per tab
   });
 
   // A frame that loads while the dashboard is open starts right away. Listeners in page.js

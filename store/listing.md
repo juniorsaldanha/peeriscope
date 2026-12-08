@@ -109,7 +109,7 @@ Free, all regions. Start with the visibility "Unlisted" and change it to "Public
 No account is needed.
 
 ```text
-1. Open https://juniorsaldanha.github.io/peeriscope/demo.html and click Start. It runs a call inside the page and needs no camera.
+1. After installing the extension, open https://juniorsaldanha.github.io/peeriscope/demo.html (reload it if it was already open) and click Start. It runs a call inside the page and needs no camera.
 2. Click the Peeriscope icon, then "Open dashboard".
 3. On the demo page, "Mute or unmute" and "Restart ICE, pause audio" create events that appear on the graphs. "Ask for a camera that does not exist" shows how errors are explained.
 ```

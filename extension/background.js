@@ -40,17 +40,18 @@ async function watch(tabId) {
     live.set(tabId, newSession());
     await chrome.storage.session.set({ [`watch:${tabId}`]: true });
   }
+  // The page remembers if Peeriscope came late: the popup asks first, and the dashboard it opens must get the same answer.
   try {
-    await chrome.tabs.sendMessage(tabId, { type: 'start' });
-    return {};
+    return { late: Boolean((await chrome.tabs.sendMessage(tabId, { type: 'start' }))?.late) };
   } catch { /* nobody there: the page was open before Peeriscope was installed or updated */ }
   // Allowed because the user clicked the icon on this tab (activeTab).
   const target = { tabId, allFrames: true };
   const found = await chrome.scripting.executeScript({ target, files: ['capture/page.js'], world: 'MAIN' });
   await chrome.scripting.executeScript({ target, files: ['capture/bridge.js'] });
-  await chrome.tabs.sendMessage(tabId, { type: 'start' });
   // Connections made before page.js arrived cannot be seen. If an older copy was there, nothing is lost.
-  return { late: found.some((f) => f.result === 'added') };
+  const late = found.some((f) => f.result === 'added');
+  await chrome.tabs.sendMessage(tabId, { type: 'start', late });
+  return { late };
 }
 
 function store(session, msg, frameId) {
