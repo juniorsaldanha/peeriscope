@@ -2,6 +2,11 @@
 const W = 480; const H = 170; const L = 50; const R = 8; const T = 8; const B = 20;
 const MAX_POINTS = 400;
 
+// The hovered time is shared, so every chart on the page shows the same moment.
+let hover = null;
+const crosshairs = [];
+function setHover(t) { hover = t; crosshairs.forEach((show) => show()); }
+
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   Object.assign(node, props);
@@ -46,7 +51,7 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
   const legend = series.length > 1 ? el('span', { className: 'legend' }, ...series.map((s) => el('span', {}, key(s), s.label))) : null;
   const node = el('figure', {}, el('figcaption', {}, el('span', {}, unit ? `${title} (${unit})` : title), legend), root, tip);
 
-  let points = []; let hover = null; let x = () => L;
+  let points = []; let x = () => L;
 
   function showHover() {
     root.querySelector('.cross')?.remove();
@@ -60,14 +65,15 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
     tip.style.right = left ? 'auto' : `${100 - (x(p.t) / W) * 100 + 3}%`;
   }
 
+  crosshairs.push(showHover);
+
   root.addEventListener('pointermove', (e) => {
     if (!points.length) return;
     const box = root.getBoundingClientRect();
     const ratio = ((e.clientX - box.left) / box.width * W - L) / (W - L - R);
-    hover = points[0].t + Math.min(1, Math.max(0, ratio)) * (points.at(-1).t - points[0].t);
-    showHover();
+    setHover(points[0].t + Math.min(1, Math.max(0, ratio)) * (points.at(-1).t - points[0].t));
   });
-  const leave = () => { hover = null; showHover(); };
+  const leave = () => setHover(null);
   root.addEventListener('pointerleave', leave);
   root.addEventListener('blur', leave);
   root.addEventListener('keydown', (e) => {
@@ -75,8 +81,7 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
     if (!step || !points.length) return;
     e.preventDefault();
     const i = hover === null ? points.length : points.findIndex((p) => p.t >= hover);
-    hover = points[Math.min(points.length - 1, Math.max(0, i + step))].t;
-    showHover();
+    setHover(points[Math.min(points.length - 1, Math.max(0, i + step))].t);
   });
 
   function update(samples) {
