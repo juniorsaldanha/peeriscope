@@ -24,7 +24,7 @@ jobs:
       - name: Check that the tag matches the version
         if: github.event_name == 'push'
         run: |
-          for file in extension/manifest.json package.json; do
+          for file in extension/manifest.json firefox/manifest.json package.json; do
             version=$(jq -r .version "$file")
             if [ "v$version" != "$GITHUB_REF_NAME" ]; then
               echo "::error file=$file::The tag is $GITHUB_REF_NAME, but this file says $version"

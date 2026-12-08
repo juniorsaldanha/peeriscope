@@ -4,7 +4,7 @@ Pushing a tag like `v0.3.1` runs the tests, builds the zip and submits it to the
 
 ## Release
 
-1. Set the same new version in `extension/manifest.json` and `package.json`, and commit.
+1. Set the same new version in `extension/manifest.json`, `firefox/manifest.json` and `package.json`, and commit.
 2. `git tag v0.3.1 && git push origin main v0.3.1`
 
 The store refuses a version that is not higher than the last one. Changes to texts, images or the Privacy tab are still made in the dashboard, and so are reasons for new permissions.

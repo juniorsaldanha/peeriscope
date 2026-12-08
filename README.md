@@ -35,7 +35,7 @@ A periscope for your peer connections. Peeriscope is a browser extension that sh
 There is no build step.
 
 - **Chrome, Edge, Brave (121+)**: open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and pick the `extension` folder.
-- **Firefox (140+)**: open `about:debugging#/runtime/this-firefox`, choose *Load Temporary Add-on* and pick `extension/manifest.json`. The manifest passes Mozilla's linter, but Firefox has not been tested by hand yet.
+- **Firefox (140+)**: run `npm run firefox`, open `about:debugging#/runtime/this-firefox`, choose *Load Temporary Add-on* and pick `dist/firefox/manifest.json`. This build passes Mozilla's linter, but Firefox has not been tested by hand yet.
 
 Reload the page with the call, then click the Peeriscope icon. Calls that started before Peeriscope was installed cannot be seen until you reload. After an update, clicking the icon is enough. To try it without a call, open the [demo call](https://juniorsaldanha.github.io/peeriscope/demo.html), or run `npm run demo` and open <http://127.0.0.1:8080/demo.html>.
 
@@ -83,7 +83,7 @@ Audio uses a simplified ITU-T G.107 E-model (latency, jitter and loss). Video ha
 
 To add a push destination, add an entry to `targets` in [`exporters.js`](extension/core/exporters.js).
 
-Run `npm test` for the tests, `npm run lint` for the Firefox linter and `npm run zip` to package a release. Issues and pull requests are welcome.
+Run `npm test` for the tests, `npm run lint` for the Firefox linter and `npm run zip` or `npm run zip:firefox` to package a release. Chrome uses `extension/manifest.json` and Firefox uses `firefox/manifest.json`; all other files are shared, so change both manifests together. Issues and pull requests are welcome.
 
 ## Support
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { derive } from '../extension/core/derive.js';
 import { audioScore, videoScore, diagnose, grade } from '../extension/core/quality.js';
 import { newSession, ingest, takeChunk, mergeChunk, historyChunks, closeFrame, connectionTime, maskIps, parseSession, closeSilent } from '../extension/core/session.js';
@@ -345,4 +346,12 @@ test('capture requests are merged and survive export', () => {
   assert.equal(parseSession(JSON.parse(JSON.stringify(s))).captures[0].error, 'NotAllowedError');
   ask({ id: 'y', state: 'waiting' }); closeFrame(s, 3);
   assert.equal(s.captures[1].state, 'abandoned');
+});
+
+test('the Chrome and Firefox manifests only differ where the browsers do', () => {
+  const shared = (dir) => {
+    const { background, minimum_chrome_version, browser_specific_settings, ...rest } = JSON.parse(readFileSync(new URL(`../${dir}/manifest.json`, import.meta.url)));
+    return rest;
+  };
+  assert.deepEqual(shared('firefox'), shared('extension'));
 });

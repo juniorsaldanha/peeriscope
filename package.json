@@ -1,13 +1,15 @@
 {
   "name": "peeriscope",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lint": "npx --yes web-ext lint --source-dir extension",
+    "lint": "npm run -s firefox && npx --yes web-ext lint --source-dir dist/firefox",
     "demo": "npx --yes http-server docs -a 127.0.0.1 -p 8080",
-    "zip": "rm -f peeriscope.zip && cd extension && zip -qr ../peeriscope.zip . -x '.*'"
+    "zip": "rm -f peeriscope.zip && cd extension && zip -qr ../peeriscope.zip . -x '.*'",
+    "firefox": "rm -rf dist/firefox && mkdir -p dist && cp -R extension dist/firefox && cp firefox/manifest.json dist/firefox/",
+    "zip:firefox": "npm run -s firefox && rm -f peeriscope-firefox.zip && cd dist/firefox && zip -qr ../../peeriscope-firefox.zip . -x '.*'"
   }
 }
