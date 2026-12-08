@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Peeriscope: see what a WebRTC call is really doing</title>
+  <meta name="description" content="Free, open-source browser extension that shows what a WebRTC call is doing, explains what is wrong with it, and gets the data out.">
+  <meta property="og:title" content="Peeriscope: WebRTC analyzer">
+  <meta property="og:description" content="See what a WebRTC call is really doing. Free and open source.">
+  <meta property="og:image" content="https://juniorsaldanha.github.io/peeriscope/screenshot.png">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">Peeriscope</a>
+    <a href="#install">Install</a><a href="privacy.html">Privacy</a><a href="https://github.com/juniorsaldanha/peeriscope">GitHub</a>
+  </header>
+  <main>
+    <div class="wrap hero">
+      <div class="hero-text">
+        <h1>See what your WebRTC call is really doing</h1>
+        <p class="lead">Peeriscope is a free browser extension for developers and network engineers. Open it on any call to see its quality, what went wrong and when, and take the data with you.</p>
+        <div class="go"><a class="button" href="#install">Install Peeriscope</a><a class="button plain" href="https://github.com/juniorsaldanha/peeriscope">Read the code</a></div>
+      </div>
+      <svg class="scope" viewBox="0 0 280 400" aria-hidden="true">
+        <path d="M108 400V130a62 62 0 0 1 62-62h22" fill="none" stroke="#1b64be" stroke-width="76"/>
+        <circle cx="204" cy="68" r="62" fill="#1b64be"/><circle cx="204" cy="68" r="43" fill="#fff"/><circle cx="204" cy="68" r="27" fill="#f47230"/><circle cx="214" cy="58" r="7" fill="#fff"/>
+        <path d="M70 250h76M70 268h76" stroke="#154f97" stroke-width="5"/>
+      </svg>
+    </div>
+    <div class="sea">
+      <svg class="surface" viewBox="0 0 1200 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18q50-22 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0V34H0z" fill="#0d3563"/></svg>
+      <div class="wrap">
+        <img class="shot" src="screenshot.png" width="1320" height="1120" alt="The Peeriscope dashboard: a quality score, the tracks and data channels of a call, and graphs with an ICE restart marked on them">
+
+        <section>
+          <h2>Questions it answers</h2>
+          <dl class="questions">
+            <div><dt>Why did the call get bad at 14:32?</dt><dd>ICE restarts, mutes, codec changes and network path changes are marked on every graph. Hover one graph and all the others show the same moment.</dd></div>
+            <div><dt>Is it the network, the computer or the app?</dt><dd>Findings in plain language: packet loss, jitter, a CPU or bandwidth limit, frozen video, audio gaps, a missing TURN relay.</dd></div>
+            <div><dt>Why does it not connect at all?</dt><dd>Every candidate and every pair of addresses that was tried, with its status. Camera, microphone and screen errors too, with what to do about them.</dd></div>
+            <div><dt>Do my STUN and TURN servers work?</dt><dd>Test them across ports and protocols, send data through the relay, and find out your NAT type.</dd></div>
+            <div><dt>Did my fix help?</dt><dd>Record calls and lay two of them over each other, or compare both sides of the same call.</dd></div>
+          </dl>
+        </section>
+
+        <section class="two">
+          <div><h2>Every track has its own window</h2><p>Click an audio track, video track or data channel for its graphs, or for a table you can sort and filter.</p></div>
+          <img class="shot" src="track.png" width="1320" height="1120" alt="The window of one video track, with graphs for bitrate, loss, frame rate and more">
+        </section>
+
+        <section>
+          <h2>Take the data where you need it</h2>
+          <p>Export JSON, CSV, OpenMetrics or OpenTelemetry files, save a PDF report, or push live metrics to Prometheus or an OpenTelemetry collector. Dumps from <code>chrome://webrtc-internals</code> open too, so people without Peeriscope can send you theirs.</p>
+        </section>
+
+        <section>
+          <h2>It stays on your computer</h2>
+          <p>There is no account, no server and no tracking. Peeriscope never records audio, video or messages, only statistics about them. <a href="privacy.html">Read the privacy policy</a>.</p>
+        </section>
+
+        <section id="install">
+          <h2>Install it</h2>
+          <p>The Chrome Web Store version is being prepared. Until then, install it from the source, which takes a minute. It needs Chrome, Edge or Brave 121 or newer.</p>
+          <ol>
+            <li><a href="https://github.com/juniorsaldanha/peeriscope/archive/refs/heads/main.zip">Download the source</a> and unzip it.</li>
+            <li>Open <code>chrome://extensions</code> and turn on Developer mode.</li>
+            <li>Choose Load unpacked and pick the <code>extension</code> folder.</li>
+            <li>Reload the page with your call, then click the Peeriscope icon.</li>
+          </ol>
+          <p>No call at hand? Try it on the <a href="demo.html">demo call</a>, which needs no camera.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer><div class="wrap"><span>Open source under the MIT license</span><a href="privacy.html">Privacy</a><a href="https://github.com/juniorsaldanha/peeriscope/issues">Help and bug reports</a><a href="https://buymeacoffee.com/umsaldanha">Buy me a coffee</a></div></footer>
+</body>
+</html>

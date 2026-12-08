@@ -1,0 +1,64 @@
+/* Above the waterline: what everyone sees. Below it: what the call is really doing. */
+:root { --sky: #eaf0f5; --ink: #14212d; --ink-2: #4c5c6b; --blue: #1b64be; --lens: #f47230; --sea: #0d3563; --deep: #0a1826; --foam: #cfe0f1; --line: #2a4d74; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--sky); color: var(--ink); font: 17px/1.6 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; }
+h1, h2 { text-wrap: balance; letter-spacing: -.02em; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--lens); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(1120px, 100% - 40px); margin: 0 auto; }
+
+.top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 20px 0; font-size: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; text-decoration: none; margin-right: auto; }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px; align-items: end; }
+.hero-text { padding: 56px 0 72px; }
+h1 { font-size: clamp(40px, 6.2vw, 76px); line-height: 1.02; font-weight: 700; }
+.lead { margin-top: 22px; max-width: 36em; font-size: 20px; color: var(--ink-2); }
+.go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.button { padding: 12px 20px; border-radius: 8px; border: 2px solid var(--blue); background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: #154f97; border-color: #154f97; }
+.button.plain { background: none; color: var(--blue); }
+.button.plain:hover { background: #fff; }
+.scope { display: block; width: 100%; max-width: 280px; justify-self: center; }
+
+/* The surface, then deeper and darker */
+.sea { position: relative; background: linear-gradient(var(--sea), var(--deep) 1100px); color: #fff; }
+.surface { display: block; width: 100%; height: 34px; background: var(--sky); }
+.shot { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 30px 80px rgb(0 0 0 / .45); }
+.sea .wrap { padding: 40px 0 88px; }
+.sea h2 { font-size: clamp(28px, 3.6vw, 42px); line-height: 1.12; max-width: 18em; }
+.sea section { margin-top: 88px; }
+.questions { margin-top: 28px; border-top: 1px solid var(--line); }
+.questions div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 6px 40px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.questions dt { font-size: 20px; font-weight: 600; line-height: 1.35; }
+.questions dd, .sea p { color: var(--foam); max-width: 62ch; }
+.sea h2 + p { margin-top: 14px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 40px; align-items: center; }
+.sea ol, .sea .plainlist { margin: 18px 0 0; padding-left: 22px; color: var(--foam); max-width: 62ch; }
+.sea li { margin-bottom: 8px; }
+code { font: .88em ui-monospace, Menlo, Consolas, monospace; background: rgb(120 160 200 / .2); border-radius: 4px; padding: 1px 5px; }
+footer { background: var(--deep); color: var(--foam); border-top: 1px solid var(--line); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 24px 0 36px; }
+footer span { margin-right: auto; }
+
+.text { max-width: 760px; padding: 32px 0 80px; }
+.text h1 { font-size: clamp(34px, 5vw, 50px); }
+.text h2 { font-size: 25px; line-height: 1.25; margin: 44px 0 10px; }
+.text p + p, .text ul { margin-top: 12px; }
+.text ul { padding-left: 22px; }
+.text li { margin-bottom: 8px; }
+.date { color: var(--ink-2); margin-top: 10px; }
+.summary { margin-top: 26px; font-size: 20px; }
+.tablebox { overflow-x: auto; margin-top: 14px; }
+table { border-collapse: collapse; width: 100%; font-size: 16px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-bottom: 1px solid #c4d0db; }
+
+@media (max-width: 760px) {
+  .hero, .two, .questions div { grid-template-columns: minmax(0, 1fr); }
+  .hero { gap: 0; }
+  .hero-text { padding: 28px 0 32px; }
+  .scope { max-width: 170px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

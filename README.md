@@ -2,6 +2,8 @@
 
 A periscope for your peer connections. Peeriscope is a browser extension that shows what a WebRTC call is really doing, tells you what is wrong with it, and gets the data out.
 
+[Website](https://juniorsaldanha.github.io/peeriscope/), [demo call](https://juniorsaldanha.github.io/peeriscope/demo.html), [privacy policy](https://juniorsaldanha.github.io/peeriscope/privacy.html)
+
 ![Dashboard](docs/screenshot.png)
 
 ![Window of one video track](docs/track.png)
@@ -35,7 +37,7 @@ There is no build step.
 - **Chrome, Edge, Brave (121+)**: open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and pick the `extension` folder.
 - **Firefox (140+)**: open `about:debugging#/runtime/this-firefox`, choose *Load Temporary Add-on* and pick `extension/manifest.json`. The manifest passes Mozilla's linter, but Firefox has not been tested by hand yet.
 
-Reload the page with the call, then click the Peeriscope icon. Calls that started before Peeriscope was installed cannot be seen until you reload. After an update, clicking the icon is enough. To try it without a call, run `npm run demo` and open <http://127.0.0.1:8080/demo.html>.
+Reload the page with the call, then click the Peeriscope icon. Calls that started before Peeriscope was installed cannot be seen until you reload. After an update, clicking the icon is enough. To try it without a call, open the [demo call](https://juniorsaldanha.github.io/peeriscope/demo.html), or run `npm run demo` and open <http://127.0.0.1:8080/demo.html>.
 
 ## Prometheus and OpenTelemetry
 

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Peeriscope privacy policy</title>
+  <meta name="description" content="What the Peeriscope browser extension reads, where it keeps it, and when anything leaves your computer.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">Peeriscope</a>
+    <a href="./#install">Install</a><a href="privacy.html" aria-current="page">Privacy</a><a href="https://github.com/juniorsaldanha/peeriscope">GitHub</a>
+  </header>
+  <main class="wrap text">
+    <h1>Privacy policy</h1>
+    <p class="date">For the Peeriscope browser extension. Last changed on 8 December 2026.</p>
+    <p class="summary">Peeriscope works on your computer. Its developer receives no data from it: there is no account, no server and no tracking. Data leaves your browser only when you export it, push it to a server you chose, or run a network test.</p>
+
+    <h2>What it reads</h2>
+    <p>Peeriscope analyzes WebRTC connections, the technology behind calls in the browser. A site can start a call at any moment, so a small script runs on every page you open and notes when the page creates a connection or asks for the camera, microphone or screen. This log stays inside the page. Until you open Peeriscope on a tab, the extension only uses the number of connections, for the badge on its icon.</p>
+    <p>After you open Peeriscope on a tab, and until that tab closes, it collects:</p>
+    <ul>
+      <li>call statistics, such as bitrate, packet loss, delay, resolution and codecs;</li>
+      <li>the network addresses of both sides of the call, including IP addresses, and the addresses of the STUN and TURN servers;</li>
+      <li>connection descriptions (SDP) and state changes;</li>
+      <li>requests for the camera, microphone or screen: the result, and the names of the devices;</li>
+      <li>names the site gives to connections, tracks, data channels and media elements, which can include the names of people in the call;</li>
+      <li>the title of the page and its address, without the part after <code>?</code> or <code>#</code>, and your browser version.</li>
+    </ul>
+
+    <h2>What it never keeps</h2>
+    <ul>
+      <li>Audio, video, pictures of the screen, or the content of data channel messages.</li>
+      <li>TURN passwords used by sites, ICE passwords, and the IDs of your devices. They are removed before data is stored.</li>
+      <li>Custom properties whose names look like secrets, such as token, key or password.</li>
+    </ul>
+
+    <h2>Where it is kept, and for how long</h2>
+    <div class="tablebox"><table>
+      <tr><th scope="col">Data</th><th scope="col">Place</th><th scope="col">Until</th></tr>
+      <tr><td>Live data, up to 2 hours</td><td>Memory of your browser</td><td>The tab or the browser closes</td></tr>
+      <tr><td>Recordings you start</td><td>Your browser profile, not encrypted, with full IP addresses</td><td>About 5 newer ones replace them, you choose "Delete all" in the popup, or you remove the extension</td></tr>
+      <tr><td>Settings, including the address and headers for pushing metrics</td><td>Your browser profile, not encrypted</td><td>You change them or remove the extension</td></tr>
+    </table></div>
+
+    <h2>When data leaves your browser</h2>
+    <p>Only when you do one of these:</p>
+    <ul>
+      <li><strong>Export a file or a PDF.</strong> You decide who gets it. IP addresses are partly hidden unless you turn that off, but files can still contain names and page addresses. Check them before sharing.</li>
+      <li><strong>Push metrics.</strong> Call metrics go to the server whose address you enter, until you stop it. They include the address of the site without its path, names of data channels and your browser version, but not the IP addresses of the call.</li>
+      <li><strong>Run a network test.</strong> Your browser contacts the STUN and TURN servers shown on the page, which see your public IP address. The NAT test suggests public servers of Google and Cloudflare, and you can change them. TURN passwords you type are not stored.</li>
+      <li><strong>Follow a link,</strong> such as "Buy me a coffee". The site you open has its own policy.</li>
+    </ul>
+
+    <h2>How the data is used</h2>
+    <p>Only to show, analyze, record and export your calls for you. It is not sold, not used for advertising or to judge creditworthiness, and not transferred to anyone, except where you send it as described above. No person other than you can read it.</p>
+    <p>The use of information received from Google APIs will adhere to the <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>, including the Limited Use requirements.</p>
+
+    <h2>Permissions</h2>
+    <ul>
+      <li><strong>Access to all sites:</strong> calls can happen on any site, and Peeriscope must be there before a connection starts.</li>
+      <li><strong>Storage:</strong> keeps your settings.</li>
+      <li><strong>Active tab and scripting:</strong> reconnect to a page that was open while the extension was updated, after you click the icon there.</li>
+      <li><strong>Notifications:</strong> asked for only if you turn on alerts.</li>
+      <li><strong>Access to a metrics server:</strong> asked for only if you turn on pushing.</li>
+    </ul>
+
+    <h2>Changes and questions</h2>
+    <p>Changes to this policy appear on this page, and the <a href="https://github.com/juniorsaldanha/peeriscope/commits/main/docs/privacy.html">full history</a> is public, like the source code. Ask questions in the <a href="https://github.com/juniorsaldanha/peeriscope/issues">issue tracker</a>. Issues are public, so do not attach recordings there.</p>
+    <p>This website is hosted by GitHub Pages, which may log the IP addresses of visitors. The site itself uses no cookies and no analytics.</p>
+  </main>
+  <footer><div class="wrap"><span>Open source under the MIT license</span><a href="./">Home</a><a href="https://github.com/juniorsaldanha/peeriscope/issues">Help and bug reports</a></div></footer>
+</body>
+</html>
