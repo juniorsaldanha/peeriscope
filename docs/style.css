@@ -26,7 +26,7 @@ h1 { font-size: clamp(40px, 6.2vw, 76px); line-height: 1.02; font-weight: 700; }
 /* The surface, then deeper and darker */
 .sea { position: relative; background: linear-gradient(var(--sea), var(--deep) 1100px); color: #fff; }
 .surface { display: block; width: 100%; height: 34px; background: var(--sky); }
-.shot { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 30px 80px rgb(0 0 0 / .45); }
+.shot { display: block; border: 1px solid #3d648f; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 30px 80px rgb(0 0 0 / .45); }
 .sea .wrap { padding: 40px 0 88px; }
 .sea h2 { font-size: clamp(28px, 3.6vw, 42px); line-height: 1.12; max-width: 18em; }
 .sea section { margin-top: 88px; }
