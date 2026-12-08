@@ -1,12 +1,11 @@
 // The Network tab: connection attempts first, then the candidates behind them.
 import { pairStatus, candidateStatus } from '../core/ice.js';
 import { el, clock } from './dom.js';
-import { n } from './format.js';
+import { n, bytes } from './format.js';
 
 const cell = (v, className = '') => el('td', { className }, ...(Array.isArray(v) ? v : [v instanceof Node ? v : String(v ?? '–')]));
 const head = (...names) => el('tr', {}, ...names.map((name) => el('th', { scope: 'col', className: name.startsWith('#') ? 'n' : '' }, name.replace('#', ''))));
 const status = (s) => cell([el('span', { className: `dot ${s.level}` }), el('b', {}, s.label)]);
-const bytes = (v) => (!Number.isFinite(v) ? '–' : v >= 1e6 ? `${n(v / 1e6, 1)} MB` : v >= 1e3 ? `${n(v / 1e3, 1)} kB` : `${v} B`);
 const TYPES = { host: 'host, local network', srflx: 'srflx, public address from STUN', prflx: 'prflx, discovered during checks', relay: 'relay, through TURN' };
 
 function address(c, mask) {

@@ -88,9 +88,9 @@ main section { margin-bottom: 24px; }
 .error { color: var(--error); }
 
 /* Key figures: one strip, not a wall of boxes */
-#tiles { display: flex; flex-wrap: wrap; gap: 14px 32px; align-items: flex-start; }
+#tiles { display: grid; grid-template-columns: max-content repeat(4, minmax(0, 170px)); gap: 10px 32px; align-items: start; }
 .tile .value { font-size: 20px; font-weight: 600; line-height: 1.35; }
-.tile.hero { padding-right: 32px; border-right: 1px solid var(--border); }
+.tile.hero { grid-row: span 2; align-self: stretch; padding-right: 32px; border-right: 1px solid var(--border); }
 .tile.hero .value { font-size: 48px; line-height: 1; margin: 2px 0 4px; }
 #findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 #findings li { overflow-wrap: anywhere; }
@@ -236,6 +236,7 @@ dialog .actions { margin-top: 12px;  justify-content: flex-end; }
   #peers { grid-auto-flow: column; grid-auto-columns: minmax(190px, max-content); overflow-x: auto; }
   .collapsed #peers { grid-auto-columns: 44px; }
   .options { margin-top: 4px; padding: 8px 12px; }
+  #tiles { grid-template-columns: max-content repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
   .tile.hero { border: 0; padding-right: 0; }
   .window-head { flex-wrap: wrap; }
 }
@@ -262,4 +263,8 @@ dialog .actions { margin-top: 12px;  justify-content: flex-end; }
   th, td, #tracks td:last-child, #tags td:last-child { padding: 3px 5px; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
   tr, li { break-inside: avoid; }
   h2 { break-after: avoid; }
+}
+@media (max-width: 600px) {
+  #tiles { grid-template-columns: 1fr 1fr; }
+  .tile.hero { grid-area: auto / span 2; }
 }

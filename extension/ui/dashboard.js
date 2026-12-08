@@ -4,6 +4,7 @@ import { diagnose, grade, summarize } from '../core/quality.js';
 import { toCsv, toOtlp, toPrometheus, targets, parseHeaders } from '../core/exporters.js';
 import * as recordings from '../recordings.js';
 import { readFile } from '../core/internals.js';
+import { totalBytes } from '../core/ice.js';
 import { markers } from '../core/markers.js';
 import { inRange } from '../core/range.js';
 import { listItems, rowsOf } from '../core/items.js';
@@ -18,7 +19,7 @@ import { createRange } from './range.js';
 import { renderNetwork } from './network.js';
 import { createSdpView } from './sdp.js';
 import { clock, el, icon, sparkline, sync } from './dom.js';
-import { n, bitrate, duration, waiting } from './format.js';
+import { n, bitrate, bytes, duration, waiting } from './format.js';
 
 const PUSH_MS = 10_000;
 
@@ -148,6 +149,8 @@ function renderTiles(peer, whole) {
     tile('Packet loss', loss.length ? n(Math.max(...loss), 1, '%') : '–', viewed ? 'average, worst direction' : 'worst stream'),
     tile('Receiving', bitrate(value('inKbps')), note),
     tile('Sending', bitrate(value('outKbps')), viewed ? note : s?.availableOutKbps ? `${bitrate(s.availableOutKbps)} available` : ''),
+    tile('Data received', bytes(totalBytes(whole.ice, 'bytesReceived')), 'whole connection'),
+    tile('Data sent', bytes(totalBytes(whole.ice, 'bytesSent')), 'whole connection'),
   );
 }
 

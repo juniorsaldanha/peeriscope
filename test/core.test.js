@@ -6,7 +6,7 @@ import { audioScore, videoScore, diagnose, grade } from '../extension/core/quali
 import { newSession, ingest, takeChunk, mergeChunk, historyChunks, closeFrame, connectionTime, forget, maskIps, parseSession, closeSilent } from '../extension/core/session.js';
 import { cleanIdentity, mergeIdentity, describePeer, sdpTags } from '../extension/core/identity.js';
 import { toCsv, toOtlp, toPrometheus, parseHeaders } from '../extension/core/exporters.js';
-import { cleanIce, updateIce, pairStatus, candidateStatus } from '../extension/core/ice.js';
+import { cleanIce, totalBytes, updateIce, pairStatus, candidateStatus } from '../extension/core/ice.js';
 import { parseServer, commonPorts, classifyNat, isPrivateV4 } from '../extension/core/servers.js';
 import { activeAlerts, cleanAlerts, episodes } from '../extension/core/alerts.js';
 import { align, compareMetrics, overlap } from '../extension/core/compare.js';
@@ -172,6 +172,9 @@ test('ICE history keeps failed and dropped pairs', () => {
   const result = (id) => candidateStatus(ice, ice.candidates.find((x) => x.id === id)).label;
   assert.deepEqual(['L', 'A', 'B', 'X'].map(result), ['Connected', 'Failed', 'Connected', 'Not tried']);
   assert.deepEqual(cleanIce(JSON.parse(JSON.stringify(ice))), ice);
+  updateIce(ice, [...base, { type: 'transport', selectedCandidatePairId: '3' }, pair('3', 'X', 'succeeded', { bytesSent: 5 })], 5); // a new path counts from zero
+  assert.equal(totalBytes(ice, 'bytesSent'), 15);
+  assert.equal(totalBytes(ice, 'bytesReceived'), null);
 });
 
 test('server addresses', () => {

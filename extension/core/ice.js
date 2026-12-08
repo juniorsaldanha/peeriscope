@@ -61,6 +61,12 @@ export function updateIce(ice, stats, t) {
   return changed;
 }
 
+/** Data moved since the connection opened, over all paths it used. key: 'bytesSent' | 'bytesReceived' */
+export function totalBytes(ice, key) {
+  const known = ice.pairs.map((p) => p[key]).filter(Number.isFinite);
+  return known.length ? known.reduce((a, b) => a + b, 0) : null;
+}
+
 /** One word for the user, its colour level, and the order in lists. */
 export function pairStatus(p, connectionOver = false) {
   if (p.selected) return connectionOver ? { label: 'Was connected', level: '', order: 0 } : { label: 'Connected', level: 'good', order: 0 };
