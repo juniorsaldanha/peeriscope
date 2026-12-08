@@ -1,0 +1,13 @@
+{
+  "name": "peeriscope",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "npx --yes web-ext lint --source-dir extension",
+    "demo": "npx --yes http-server test -a 127.0.0.1 -p 8080",
+    "zip": "rm -f peeriscope.zip && cd extension && zip -qr ../peeriscope.zip . -x '.*'"
+  }
+}

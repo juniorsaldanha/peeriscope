@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Peeriscope</title>
+  <link rel="icon" href="../icons/48.png">
+  <link rel="stylesheet" href="dashboard.css">
+  <script type="module" src="dashboard.js"></script>
+</head>
+<body>
+  <header>
+    <img src="../icons/48.png" alt="" width="28" height="28">
+    <div class="title"><h1>Peeriscope</h1><p id="page"></p></div>
+    <p id="status" role="status"></p>
+    <div class="actions">
+      <button id="record" class="primary">Record</button>
+      <button id="live" hidden>Back to live</button>
+      <button id="import">Import</button>
+      <select id="export" aria-label="Export data">
+        <option value="">Export…</option>
+        <option value="json">Recording (JSON, can be imported)</option>
+        <option value="csv">Spreadsheet (CSV)</option>
+        <option value="prom">Prometheus (OpenMetrics)</option>
+        <option value="otlp">OpenTelemetry (OTLP JSON)</option>
+      </select>
+      <button id="report">PDF report</button>
+      <button id="push">Push metrics</button>
+      <a id="coffee" target="_blank" rel="noopener" hidden>Buy me a coffee</a>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main>
+    <div class="filters">
+      <label>Connection <select id="peer"></select></label>
+      <label><input id="mask" type="checkbox" checked> Hide IP addresses (here and in exports)</label>
+      <span id="pushStatus" role="status"></span>
+    </div>
+
+    <p id="period"></p>
+
+    <section id="empty">
+      <h2>Waiting for a WebRTC connection</h2>
+      <p>Start or join a call in the tab you opened Peeriscope from. If the page was open before Peeriscope was installed, reload it.</p>
+    </section>
+
+    <div id="content" hidden>
+      <section id="tiles" aria-label="Current values"></section>
+      <section><h2>Findings</h2><ul id="findings"></ul></section>
+      <section><h2>Over time</h2><div id="charts"></div></section>
+      <section><h2>Summary</h2><div class="scroll"><table id="summary"></table></div></section>
+      <section><h2>Streams, latest values</h2><div class="scroll"><table id="streams"></table></div></section>
+      <section><h2>Network path</h2><div class="scroll"><table id="path"></table></div><p id="servers"></p></section>
+      <section class="logs">
+        <details id="log" open><summary>Connection log</summary><div class="scroll tall"><table></table></div></details>
+        <details id="raw"><summary>Raw getStats()</summary><pre></pre></details>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="pushDialog" aria-labelledby="pushTitle">
+    <form method="dialog">
+      <h2 id="pushTitle">Push live metrics</h2>
+      <label>Send to <select name="target"></select></label>
+      <label>URL <input name="url" type="url" required></label>
+      <p class="hint" id="pushHint"></p>
+      <label>Extra headers, one per line
+        <textarea name="headers" rows="2" placeholder="Authorization: Bearer …" spellcheck="false"></textarea></label>
+      <p class="hint">Sent every 10 seconds from any open dashboard until you stop it. Includes bitrates, loss, timings, the site's origin and your browser version; not the IP addresses of the peers. Headers are stored unencrypted in this browser profile.</p>
+      <p id="pushError" role="alert"></p>
+      <div class="actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button id="pushStop" type="button">Stop pushing</button>
+        <button class="primary" value="save">Start pushing</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
