@@ -33,6 +33,7 @@ let recording = null; // { id, from } while the background worker records this t
 let selected = null;
 let pinned = false; // the user picked this connection; otherwise follow the one that is connected
 let tabGone = !tabId;
+let reach = {}; // see follow()
 const current = () => viewed ?? live;
 const mask = (v) => ($('mask').checked ? maskIps(v) : v);
 const range = createRange([$('range'), $('item').querySelector('[data-part=range]')], () => render());
@@ -54,7 +55,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 if (tabId) {
-  follow(tabId, live, () => { if (!viewed) render(); });
+  follow(tabId, live, () => { if (!viewed) render(); }, (r) => { reach = r ?? {}; render(); });
   chrome.tabs.get(tabId).catch(() => { tabGone = true; render(); });
 }
 chrome.storage.session.onChanged.addListener((changes) => {
@@ -262,8 +263,13 @@ function render() {
   const whole = peers.find((p) => p.id === selected);
   const peer = whole && { ...whole, samples: inRange(whole.samples, range.get()) }; // everything below shows the chosen period
   $('empty').hidden = Boolean(peer);
-  $('empty').querySelector('h2').textContent = viewed ? 'No WebRTC connection in here' : 'Waiting for a WebRTC connection';
-  $('empty').querySelector('p').hidden = Boolean(viewed);
+  const [title, text] = viewed ? ['No WebRTC connection in here', '']
+    : reach.error ? ['Peeriscope cannot see this page', 'Reload the page with the call. This is needed when Peeriscope was installed or updated while the page was open.']
+      : reach.late ? ['Reload the page to see its connections', 'Peeriscope was added after this page was opened. It sees new connections, but not those that already exist.']
+        : ['Waiting for a WebRTC connection', 'Start or join a call in the tab you opened Peeriscope from.'];
+  $('empty').querySelector('h2').textContent = title;
+  $('empty').querySelector('p').textContent = text;
+  $('reload').hidden = viewed || tabGone || !(reach.error || reach.late);
   $('content').hidden = !peer;
   $('export').disabled = !peer && !session.captures.length;
   $('report').disabled = $('compare').disabled = !peer;
@@ -330,6 +336,7 @@ $('record').onclick = async () => {
   const result = await chrome.runtime.sendMessage({ type: recording ? 'stop' : 'record', tabId });
   if (result?.error) alert(result.error); else askDonation();
 };
+$('reload').onclick = () => chrome.tabs.reload(tabId);
 $('live').onclick = () => view(null, '');
 
 $('import').onclick = () => $('file').click();

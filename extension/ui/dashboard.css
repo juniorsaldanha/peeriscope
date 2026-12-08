@@ -58,6 +58,7 @@ nav { position: sticky; top: 74px; align-self: start; max-height: calc(100vh - 9
 main section { margin-bottom: 24px; }
 #empty { padding: 90px 20px; text-align: center; color: var(--ink-2); }
 #empty h2 { font-size: 18px; color: var(--ink); }
+#reload { margin-top: 14px; }
 
 /* Period shown, scopes everything below it */
 .range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

@@ -35,7 +35,7 @@ There is no build step.
 - **Chrome, Edge, Brave (121+)**: open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and pick the `extension` folder.
 - **Firefox (140+)**: open `about:debugging#/runtime/this-firefox`, choose *Load Temporary Add-on* and pick `extension/manifest.json`. The manifest passes Mozilla's linter, but Firefox has not been tested by hand yet.
 
-Reload the page with the call, then click the Peeriscope icon. To try it without a call, run `npm run demo` and open <http://127.0.0.1:8080/demo.html>.
+Reload the page with the call, then click the Peeriscope icon. Calls that started before Peeriscope was installed cannot be seen until you reload. After an update, clicking the icon is enough. To try it without a call, run `npm run demo` and open <http://127.0.0.1:8080/demo.html>.
 
 ## Prometheus and OpenTelemetry
 
@@ -57,6 +57,7 @@ Every connection gets its own `peer` label, so mind cardinality on shared server
 - TURN credentials, ICE passwords and URL query strings are dropped before data reaches the extension.
 - Media and data channel messages are never recorded, only statistics about them. Custom properties whose names look like secrets (token, key, password and similar) are skipped.
 - Device IDs in camera and microphone requests are dropped. Device names, such as "FaceTime HD Camera", are kept.
+- Clicking the icon lets Peeriscope reconnect to that tab if it was open during an update (the activeTab and scripting permissions).
 - A small card asks for a donation on first open and after using a main feature. "Don't show again" turns it off for good.
 - The notification permission is only asked for when you turn on alerts.
 - IP addresses are partly masked by default, on screen and in exports.

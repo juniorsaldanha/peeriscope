@@ -15,6 +15,7 @@ const tabId = Number(new URLSearchParams(location.search).get('tab')) || (await 
 const key = `rec:${tabId}`;
 let recording = (await chrome.storage.session.get(key))[key] ?? null;
 let reachable = false;
+let late = false; // the page was open before Peeriscope was there
 
 function render() {
   closeSilent(session);
@@ -22,7 +23,7 @@ function render() {
   const connected = session.peers.filter((p) => p.state === 'connected');
   const open = session.peers.filter((p) => p.state !== 'closed');
   $('connections').textContent = !reachable ? 'No data from this page. If it is a website, reload it.'
-    : !session.peers.length ? 'No WebRTC connection yet'
+    : !session.peers.length ? late ? 'Reload the page to see connections that are already open' : 'No WebRTC connection yet'
       : `${connected.length} connected of ${open.length} open WebRTC connection${open.length === 1 ? '' : 's'}`;
   // The worst connection is the one worth knowing about.
   const score = (p) => p.samples.at(-1)?.score ?? Infinity;
@@ -76,7 +77,7 @@ async function renderRecent() {
   };
 }
 
-follow(tabId, session, () => { reachable = true; render(); });
+follow(tabId, session, () => { reachable = true; render(); }, (r) => { late = Boolean(r?.late); render(); });
 setInterval(render, 1000);
 render();
 renderRecent();

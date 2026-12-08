@@ -2,7 +2,8 @@
 import { mergeCaptures } from '../core/capture.js';
 import { closeFrame, ingest, mergeChunk } from '../core/session.js';
 
-export async function follow(tabId, session, onData) {
+/** onReach tells how well the page can be seen: { error } not at all, { late: true } only new connections, {} fully. */
+export async function follow(tabId, session, onData, onReach = () => {}) {
   let queue = []; // messages that arrive while the history is still loading
   const take = (msg, frameId) => {
     if (frameId === 0 || !session.page.url) session.page = { url: String(msg.page?.url ?? ''), title: String(msg.page?.title ?? '') };
@@ -11,12 +12,16 @@ export async function follow(tabId, session, onData) {
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (sender.tab?.id !== tabId || (msg?.type !== 'peers' && msg?.type !== 'hello')) return;
     reply({ watching: true });
-    if (msg.type === 'hello') { closeFrame(session, sender.frameId); return; }
+    if (msg.type === 'hello') {
+      closeFrame(session, sender.frameId);
+      if (sender.frameId === 0) onReach({}); // freshly loaded, so seen from the start
+      return;
+    }
     if (queue) { queue.push([msg, sender.frameId]); return; }
     take(msg, sender.frameId);
     onData();
   });
-  await chrome.runtime.sendMessage({ type: 'watch', tabId }).catch(console.error);
+  onReach(await chrome.runtime.sendMessage({ type: 'watch', tabId }).catch((err) => ({ error: err.message })));
   await new Promise((resolve) => {
     const port = chrome.runtime.connect({ name: `history:${tabId}` });
     port.onDisconnect.addListener(resolve);

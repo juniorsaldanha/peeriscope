@@ -11,7 +11,10 @@
     } catch { /* no dashboard open, or the extension was reloaded */ }
   }
 
-  document.addEventListener('peeriscope:up', async (e) => {
+  document.addEventListener('peeriscope:up', async function relay(e) {
+    // The extension was updated or removed. A newer bridge may be here already, so leave without a word.
+    if (!chrome.runtime?.id) { document.removeEventListener('peeriscope:up', relay); return; }
+    e.preventDefault(); // tells page.js that somebody listens
     let msg;
     try { msg = JSON.parse(e.detail); } catch { return; }
     if (msg?.type !== 'count' && msg?.type !== 'peers') return;
@@ -22,7 +25,7 @@
     if (unanswered >= 3) toPage('stop');
   });
 
-  chrome.runtime.onMessage.addListener((msg) => { 
+  chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === 'start' || msg?.type === 'poll') { unanswered = 0; toPage(msg.type); }
   });
 

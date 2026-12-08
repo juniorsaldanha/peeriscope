@@ -1,7 +1,10 @@
 // Runs in the page's own JS world. Observes RTCPeerConnection; must never change or break the page.
 (() => {
   const Native = window.RTCPeerConnection;
-  if (!Native) return;
+  if (!Native) return 'unsupported';
+  // After an extension update the old copy of this script still runs, and knows the connections. Keep that one.
+  if (!document.dispatchEvent(new CustomEvent('peeriscope:there', { cancelable: true }))) return 'present';
+  document.addEventListener('peeriscope:there', (e) => e.preventDefault());
 
   const MAX_EVENTS = 500;
   const MAX_CLOSED = 20;
@@ -17,7 +20,8 @@
   const captures = []; // requests for camera, microphone and screen
 
   const quietly = (fn) => { try { return fn(); } catch { /* never break the page */ } };
-  const send = (msg) => document.dispatchEvent(new CustomEvent('peeriscope:up', { detail: JSON.stringify(msg) }));
+  /** False when no bridge took it, which happens when the extension was updated or removed. */
+  const send = (msg) => !document.dispatchEvent(new CustomEvent('peeriscope:up', { detail: JSON.stringify(msg), cancelable: true }));
 
   // Secrets never leave the page: TURN credentials and ICE passwords are removed at the source.
   const cleanSdp = (sdp) => String(sdp ?? '').replace(/^(a=ice-pwd:|a=crypto:).*$/gm, '$1[removed]');
@@ -223,7 +227,7 @@
         };
       }));
       const list = changed.map((c) => { c.changed = false; const { changed: _, ...rest } = c; return rest; });
-      send({ type: 'peers', t: Date.now(), peers, captures: list.length ? list : undefined });
+      if (!send({ type: 'peers', t: Date.now(), peers, captures: list.length ? list : undefined })) { clearInterval(timer); timer = null; }
     } catch { /* next tick retries */ } finally { polling = false; }
   }
 
@@ -238,6 +242,8 @@
     records.forEach((r) => { r.sent = 0; r.identitySent = ''; });
     captures.forEach((c) => { c.changed = true; });
     timer = setInterval(poll, POLL_MS);
+    announce();
     poll();
   }));
+  return 'added';
 })();

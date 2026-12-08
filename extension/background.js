@@ -40,7 +40,17 @@ async function watch(tabId) {
     live.set(tabId, newSession());
     await chrome.storage.session.set({ [`watch:${tabId}`]: true });
   }
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'start' });
+    return {};
+  } catch { /* nobody there: the page was open before Peeriscope was installed or updated */ }
+  // Allowed because the user clicked the icon on this tab (activeTab).
+  const target = { tabId, allFrames: true };
+  const found = await chrome.scripting.executeScript({ target, files: ['capture/page.js'], world: 'MAIN' });
+  await chrome.scripting.executeScript({ target, files: ['capture/bridge.js'] });
   await chrome.tabs.sendMessage(tabId, { type: 'start' });
+  // Connections made before page.js arrived cannot be seen. If an older copy was there, nothing is lost.
+  return { late: found.some((f) => f.result === 'added') };
 }
 
 function store(session, msg, frameId) {
