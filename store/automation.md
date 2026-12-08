@@ -4,8 +4,12 @@ Pushing a tag like `v0.3.1` runs the tests, builds the zip, creates a GitHub rel
 
 ## Release
 
-1. Set the same new version in `extension/manifest.json`, `firefox/manifest.json` and `package.json`, and commit.
-2. `git tag v0.3.1 && git push origin main v0.3.1`
+```sh
+npm version patch       # or minor, major, or an exact number
+git push --follow-tags
+```
+
+`npm version` changes the version in `package.json` and both manifests, commits and creates the tag. The workflow stops if they do not match.
 
 The store refuses a version that is not higher than the last one. Changes to texts, images or the Privacy tab are still made in the dashboard, and so are reasons for new permissions.
 

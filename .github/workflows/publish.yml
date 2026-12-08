@@ -28,7 +28,7 @@ jobs:
           for file in extension/manifest.json firefox/manifest.json package.json; do
             version=$(jq -r .version "$file")
             if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-              echo "::error file=$file::The tag is $GITHUB_REF_NAME, but this file says $version"
+              echo "::error file=$file::The tag is $GITHUB_REF_NAME, but this file says $version. Use npm version, see AGENTS.md"
               exit 1
             fi
           done

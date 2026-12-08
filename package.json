@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "preversion": "npm test",
+    "version": "node store/set-version.mjs && npm test && git add extension/manifest.json firefox/manifest.json",
     "lint": "npm run -s firefox && npx --yes web-ext lint --source-dir dist/firefox",
     "demo": "npx --yes http-server docs -a 127.0.0.1 -p 8080",
     "zip": "rm -f peeriscope.zip && cd extension && zip -qr ../peeriscope.zip . -x '.*'",

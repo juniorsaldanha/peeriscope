@@ -87,7 +87,7 @@ Audio uses a simplified ITU-T G.107 E-model (latency, jitter and loss). Video ha
 
 To add a push destination, add an entry to `targets` in [`exporters.js`](extension/core/exporters.js).
 
-Run `npm test` for the tests, `npm run lint` for the Firefox linter and `npm run zip` or `npm run zip:firefox` to package a release. Chrome uses `extension/manifest.json` and Firefox uses `firefox/manifest.json`; all other files are shared, so change both manifests together. Issues and pull requests are welcome.
+Run `npm test` for the tests, `npm run lint` for the Firefox linter and `npm run zip` or `npm run zip:firefox` to package a release. Chrome uses `extension/manifest.json` and Firefox uses `firefox/manifest.json`; all other files are shared, so change both manifests together. [AGENTS.md](AGENTS.md) explains how to release a version and what to keep in sync. Issues and pull requests are welcome.
 
 ## Support
 

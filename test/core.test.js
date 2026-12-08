@@ -354,4 +354,5 @@ test('the Chrome and Firefox manifests only differ where the browsers do', () =>
     return rest;
   };
   assert.deepEqual(shared('firefox'), shared('extension'));
+  assert.equal(shared('extension').version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version, 'use `npm version` to change the version');
 });
