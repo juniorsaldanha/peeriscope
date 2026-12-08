@@ -1,6 +1,7 @@
 import { parseServer, commonPorts, explainError } from '../core/servers.js';
 import { testServer, detectNat } from './probe.js';
 import { el } from './dom.js';
+import { askDonation } from './donate.js';
 import { n } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ function onSubmit(form, work) {
     error.textContent = '';
     button.disabled = true;
     button.textContent = 'Testing…';
-    try { await work(form.elements); } catch (err) { error.textContent = err.message; } finally { button.disabled = false; button.textContent = label; }
+    try { await work(form.elements); askDonation(); } catch (err) { error.textContent = err.message; } finally { button.disabled = false; button.textContent = label; }
   };
 }
 

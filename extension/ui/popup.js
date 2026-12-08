@@ -3,6 +3,7 @@ import { explainCapture } from '../core/capture.js';
 import { diagnose, grade } from '../core/quality.js';
 import * as recordings from '../recordings.js';
 import { el } from './dom.js';
+import { askDonation } from './donate.js';
 import { follow } from './live.js';
 import { n, bitrate, duration, waiting } from './format.js';
 
@@ -59,7 +60,7 @@ const send = async (msg) => {
   $('error').textContent = result?.error ?? '';
   return result;
 };
-$('record').onclick = () => send({ type: recording ? 'stop' : 'record' });
+$('record').onclick = async () => { if (!(await send({ type: recording ? 'stop' : 'record' }))?.error) askDonation(); };
 $('open').onclick = async () => { if (!(await send({ type: 'open' }))?.error) close(); };
 
 async function renderRecent() {

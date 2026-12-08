@@ -1,6 +1,7 @@
 // Settings for alerts. The background worker checks the rules; this only edits them.
 import { RULES, cleanAlerts } from '../core/alerts.js';
 import { el } from './dom.js';
+import { askDonation } from './donate.js';
 
 /** @returns a function that gives the current settings */
 export async function createAlerts(dialog, button, onChange) {
@@ -32,6 +33,7 @@ export async function createAlerts(dialog, button, onChange) {
       if (enabled && !await chrome.permissions.request({ permissions: ['notifications'] })) throw new Error('Peeriscope needs permission to show notifications.');
       await save(cleanAlerts({ enabled, rules }));
       dialog.close();
+      if (enabled) askDonation();
     } catch (err) { error.textContent = err.message; }
   };
   chrome.storage.local.onChanged.addListener((changes) => {

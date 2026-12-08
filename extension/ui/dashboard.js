@@ -12,6 +12,7 @@ import { renderCaptures } from './captures.js';
 import { clearHover, createChart, downsample, setHover } from './chart.js';
 import { createCompare } from './compare.js';
 import { createItemWindow } from './item.js';
+import { askDonation } from './donate.js';
 import { follow } from './live.js';
 import { createRange } from './range.js';
 import { renderNetwork } from './network.js';
@@ -327,7 +328,7 @@ async function viewRecording(id) {
 }
 $('record').onclick = async () => {
   const result = await chrome.runtime.sendMessage({ type: recording ? 'stop' : 'record', tabId });
-  if (result?.error) alert(result.error);
+  if (result?.error) alert(result.error); else askDonation();
 };
 $('live').onclick = () => view(null, '');
 
@@ -338,6 +339,7 @@ $('file').onchange = async (e) => {
   if (!file) return;
   try {
     view(await readFile(file), `File: ${file.name}`);
+    askDonation();
   } catch (err) { alert(`Could not import ${file.name}. ${err.message}`); }
 };
 
@@ -357,6 +359,7 @@ $('export').onchange = (e) => {
   const stamp = new Date(session.startedAt).toISOString().slice(0, 19).replace(/[:T]/g, '-');
   el('a', { href: url, download: `peeriscope-${stamp}.${extension}` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  askDonation();
 };
 const openTools = (servers) => chrome.tabs.create({ url: `${chrome.runtime.getURL('ui/tools.html')}${servers ? `?${new URLSearchParams({ servers })}` : ''}` });
 $('compare').onclick = () => compare(current(), current().peers.find((p) => p.id === selected));
@@ -424,6 +427,7 @@ form.onsubmit = async (e) => {
     await chrome.storage.local.set({ push: { ...next, enabled: true } });
     setPush(next);
     $('pushDialog').close();
+    askDonation();
   } catch (err) { $('pushError').textContent = err.message; }
 };
 

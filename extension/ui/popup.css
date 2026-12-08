@@ -14,9 +14,11 @@ dd { margin: 0; font-weight: 600; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hint { margin: 0; }
 button:disabled { opacity: .5; cursor: default; }
-a { color: inherit; font-size: 12px; }
+#tools { color: inherit; font-size: 12px; }
+.donate { position: static; width: auto; box-shadow: none; padding: 10px 12px; }
 #recent { border: 0; }
 #recent summary { padding: 0; font-size: 12px; }
 #recent ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
 #recent li button { width: 100%; text-align: left; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #clear { font-size: 12px; }
+body:has(.donate) > .coffee { display: none; } /* the card has its own button */

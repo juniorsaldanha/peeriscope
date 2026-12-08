@@ -57,6 +57,7 @@ Every connection gets its own `peer` label, so mind cardinality on shared server
 - TURN credentials, ICE passwords and URL query strings are dropped before data reaches the extension.
 - Media and data channel messages are never recorded, only statistics about them. Custom properties whose names look like secrets (token, key, password and similar) are skipped.
 - Device IDs in camera and microphone requests are dropped. Device names, such as "FaceTime HD Camera", are kept.
+- A small card asks for a donation on first open and after using a main feature. "Don't show again" turns it off for good.
 - The notification permission is only asked for when you turn on alerts.
 - IP addresses are partly masked by default, on screen and in exports.
 - Exported recordings still contain the page title, its URL path, SDP and the names above, which may identify people. Check them before sharing.
