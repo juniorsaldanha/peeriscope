@@ -1,0 +1,78 @@
+import { newSession, closeSilent, maskIps } from '../core/session.js';
+import { diagnose, grade } from '../core/quality.js';
+import * as recordings from '../recordings.js';
+import { el } from './dom.js';
+import { follow } from './live.js';
+import { n, bitrate, duration, waiting } from './format.js';
+
+const $ = (id) => document.getElementById(id);
+const session = newSession();
+const host = (url) => { try { return new URL(url).host; } catch { return ''; } };
+// "?tab=" lets tests open this page outside the toolbar.
+const tabId = Number(new URLSearchParams(location.search).get('tab')) || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+const key = `rec:${tabId}`;
+let recording = (await chrome.storage.session.get(key))[key] ?? null;
+let reachable = false;
+
+function render() {
+  closeSilent(session);
+  if (session.page.url) $('site').textContent = host(session.page.url);
+  const connected = session.peers.filter((p) => p.state === 'connected');
+  const open = session.peers.filter((p) => p.state !== 'closed');
+  $('connections').textContent = !reachable ? 'No data from this page. If it is a website, reload it.'
+    : !session.peers.length ? 'No WebRTC connection yet'
+      : `${connected.length} connected of ${open.length} open WebRTC connection${open.length === 1 ? '' : 's'}`;
+  // The worst connection is the one worth knowing about.
+  const score = (p) => p.samples.at(-1)?.score ?? Infinity;
+  const peer = [...connected].sort((a, b) => score(a) - score(b))[0] ?? open.at(-1);
+  $('now').hidden = !peer;
+  if (peer) {
+    const s = peer.samples.at(-1);
+    const g = grade(s?.score);
+    $('score').textContent = n(s?.score, 1);
+    $('grade').replaceChildren(el('span', { className: `dot ${g.level}` }), `${g.label}${connected.length > 1 ? ', worst connection' : ''}`);
+    const loss = [s?.inLossPct, s?.outLossPct].filter(Number.isFinite);
+    const { local, remote } = s?.path ?? {};
+    const values = [['Round-trip time', n(s?.rttMs, 0, ' ms')], ['Packet loss', loss.length ? n(Math.max(...loss), 1, '%') : '–'],
+      ['Receiving', bitrate(s?.inKbps)], ['Sending', bitrate(s?.outKbps)],
+      ['Path', local ? `${[local.type, remote?.type].includes('relay') ? 'Relayed' : 'Direct'}, ${local.protocol ?? '?'}` : '–'], ['State', peer.state]];
+    $('values').replaceChildren(...values.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v))));
+    const [worst] = diagnose(peer);
+    $('finding').replaceChildren(...(worst ? [el('span', { className: `dot ${worst.level}` }), maskIps(worst.title)] : ['No problems found so far.']));
+  }
+  $('record').textContent = recording ? `Stop ${duration(Date.now() - recording.from)}` : 'Record';
+  $('record').classList.toggle('recording', Boolean(recording));
+  $('record').disabled = !reachable && !recording;
+  $('hint').hidden = !recording;
+  $('waiting').textContent = waiting(recording);
+}
+
+chrome.storage.session.onChanged.addListener((changes) => {
+  if (changes[key]) { recording = changes[key].newValue ?? null; render(); }
+});
+
+const send = async (msg) => {
+  const result = await chrome.runtime.sendMessage({ tabId, ...msg });
+  $('error').textContent = result?.error ?? '';
+  return result;
+};
+$('record').onclick = () => send({ type: recording ? 'stop' : 'record' });
+$('open').onclick = async () => { if (!(await send({ type: 'open' }))?.error) close(); };
+
+async function renderRecent() {
+  const busy = Object.entries(await chrome.storage.session.get()).filter(([k]) => k.startsWith('rec:')).map(([, v]) => v.id);
+  const items = (await recordings.list()).filter((r) => !busy.includes(r.id));
+  $('recent').hidden = !items.length;
+  $('recent').querySelector('ul').replaceChildren(...items.map((r) => el('li', {}, el('button', {
+    onclick: () => send({ type: 'open', tabId: null, recording: r.id }).then(() => close()),
+  }, `${new Date(r.startedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}, ${host(r.page.url) || 'unknown site'}${r.endedAt ? `, ${duration(r.endedAt - r.startedAt)}` : ''}`))));
+  $('clear').onclick = async () => {
+    for (const r of items) await recordings.remove(r.id);
+    renderRecent();
+  };
+}
+
+follow(tabId, session, () => { reachable = true; render(); });
+setInterval(render, 1000);
+render();
+renderRecent();

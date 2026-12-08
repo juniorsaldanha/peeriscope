@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Peeriscope</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <div class="site"><img src="../icons/48.png" alt="" width="28" height="28"><div><h1 id="site">Peeriscope</h1><p id="connections" role="status"></p></div></div>
+  <div id="now" hidden>
+    <div class="score"><b id="score"></b><span id="grade"></span></div>
+    <dl id="values"></dl>
+    <p id="finding"></p>
+  </div>
+  <p id="waiting" role="status"></p>
+  <p id="error" role="alert"></p>
+  <div class="buttons"><button id="record" disabled>Record</button><button id="open" class="primary">Open dashboard</button></div>
+  <p id="hint" class="hint" hidden>Recording continues if you close this popup. It stops by itself when the connection ends, and then opens in the dashboard.</p>
+  <a id="tools" href="tools.html" target="_blank">Network tools: STUN, TURN and NAT type</a>
+  <details id="recent" hidden><summary>Recent recordings</summary><ul></ul><button id="clear">Delete all</button></details>
+</body>
+</html>

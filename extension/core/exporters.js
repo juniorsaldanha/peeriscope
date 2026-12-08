@@ -1,4 +1,5 @@
 // File formats and live push targets. To add a push target, add an entry to `targets`.
+import { describePeer, trackName } from './identity.js';
 
 const PEER_METRICS = [
   ['webrtc_quality_score', '', 'Estimated quality, 1 (bad) to 5 (excellent)', (s) => s.score],
@@ -14,6 +15,14 @@ const STREAM_METRICS = [
   ['webrtc_stream_jitter_buffer_seconds', 's', 'Jitter buffer delay', (s) => s.bufferMs, 1 / 1000],
   ['webrtc_stream_frames_per_second', '1/s', 'Video frame rate', (s) => s.fps],
   ['webrtc_stream_frame_height_pixels', 'px', 'Video frame height', (s) => s.height],
+];
+
+const CHANNEL_METRICS = [
+  ['webrtc_data_channel_receive_bits_per_second', 'bit/s', 'Data channel received bitrate', (c) => c.inKbps, 1000],
+  ['webrtc_data_channel_send_bits_per_second', 'bit/s', 'Data channel sent bitrate', (c) => c.outKbps, 1000],
+  ['webrtc_data_channel_receive_messages_per_second', '1/s', 'Data channel messages received', (c) => c.inMessagesPerSec],
+  ['webrtc_data_channel_send_messages_per_second', '1/s', 'Data channel messages sent', (c) => c.outMessagesPerSec],
+  ['webrtc_data_channel_buffered_bytes', 'By', 'Data waiting to be sent', (c) => c.bufferedBytes],
 ];
 
 const origin = (url) => { try { return new URL(url).origin; } catch { return ''; } };
@@ -34,8 +43,9 @@ export function families(session, { latest = false } = {}) {
   return [
     ...build(PEER_METRICS, (r) => [{ source: r.s, labels: r.labels }]),
     ...build(STREAM_METRICS, (r) => r.s.streams.map((x) => ({
-      source: x, labels: { ...r.labels, stream: x.id, direction: x.dir, kind: x.kind, codec: x.codec ?? '' },
+      source: x, labels: { ...r.labels, stream: x.id, direction: x.dir, kind: x.kind, codec: x.codec ?? '', mid: x.mid ?? '' },
     }))),
+    ...build(CHANNEL_METRICS, (r) => (r.s.channels ?? []).map((c) => ({ source: c, labels: { ...r.labels, channel: c.label ?? '', channel_id: c.id ?? '' } }))),
   ].filter((f) => f.points.length);
 }
 
@@ -73,7 +83,8 @@ export function toOtlp(session, options) {
 }
 
 const CSV_PEER = ['score', 'rttMs', 'inKbps', 'outKbps', 'availableOutKbps'];
-const CSV_STREAM = ['id', 'dir', 'kind', 'codec', 'rid', 'kbps', 'pps', 'lossPct', 'jitterMs', 'bufferMs', 'concealedPct', 'fps', 'width', 'height', 'freezes', 'droppedFrames', 'nackPerSec', 'pliPerSec', 'limitedBy', 'codecMs', 'implementation'];
+const CSV_CHANNEL = ['id', 'label', 'protocol', 'state', 'inKbps', 'outKbps', 'inMessagesPerSec', 'outMessagesPerSec', 'messagesReceived', 'messagesSent', 'bytesReceived', 'bytesSent', 'bufferedBytes'];
+const CSV_STREAM = ['id', 'mid', 'trackId', 'name', 'dir', 'kind', 'codec', 'rid', 'kbps', 'pps', 'lossPct', 'jitterMs', 'bufferMs', 'concealedPct', 'fps', 'width', 'height', 'freezes', 'droppedFrames', 'nackPerSec', 'pliPerSec', 'limitedBy', 'codecMs', 'implementation', 'audioLevel', 'qp', 'keyFrames', 'firPerSec', 'retransmittedKbps', 'targetKbps', 'freezeMs', 'discardedPackets', 'sourceFps', 'sourceWidth', 'sourceHeight', 'scalabilityMode'];
 /** Quotes when needed and defuses spreadsheet formulas coming from page-controlled strings. */
 function csvCell(v) {
   if (v === null || v === undefined) return '';
@@ -82,9 +93,16 @@ function csvCell(v) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export function toCsv(session) {
-  const rows = [['time', 'peer', ...CSV_PEER, ...CSV_STREAM.map((k) => `stream_${k}`)]];
-  for (const p of session.peers) for (const s of p.samples) for (const x of s.streams.length ? s.streams : [{}]) {
-    rows.push([new Date(s.t).toISOString(), p.id, ...CSV_PEER.map((k) => s[k]), ...CSV_STREAM.map((k) => x[k])]);
+  const rows = [['time', 'peer', 'peer_name', ...CSV_PEER, ...CSV_STREAM.map((k) => `stream_${k}`), ...CSV_CHANNEL.map((k) => `channel_${k}`)]];
+  for (const p of session.peers) {
+    const { name } = describePeer(p);
+    const names = new Map(p.identity.tracks.map((t) => [t.trackId, trackName(t)]));
+    for (const s of p.samples) {
+      const row = (x, c) => rows.push([new Date(s.t).toISOString(), p.id, name, ...CSV_PEER.map((k) => s[k]), ...CSV_STREAM.map((k) => x[k]), ...CSV_CHANNEL.map((k) => c[k])]);
+      for (const x of s.streams) row({ ...x, name: names.get(x.trackId) }, {});
+      for (const c of s.channels ?? []) row({}, c);
+      if (!s.streams.length && !s.channels?.length) row({}, {});
+    }
   }
   return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

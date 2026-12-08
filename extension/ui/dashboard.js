@@ -1,42 +1,60 @@
-import { newSession, ingest, slice, masked, maskIps, parseSession, closeSilent } from '../core/session.js';
+import { newSession, masked, maskIps, parseSession, closeSilent, connectionTime } from '../core/session.js';
+import { describePeer, trackName, tagText, sdpTags } from '../core/identity.js';
 import { diagnose, grade, summarize } from '../core/quality.js';
 import { toCsv, toOtlp, toPrometheus, targets, parseHeaders } from '../core/exporters.js';
-import { createChart, clock, el } from './chart.js';
+import * as recordings from '../recordings.js';
+import { inRange } from '../core/range.js';
+import { listItems, rowsOf } from '../core/items.js';
+import { createChart, downsample } from './chart.js';
+import { createItemWindow } from './item.js';
+import { follow } from './live.js';
+import { createRange } from './range.js';
+import { renderNetwork } from './network.js';
+import { clock, el, icon, sparkline, sync } from './dom.js';
+import { n, bitrate, duration, waiting } from './format.js';
 
 const COFFEE_URL = ''; // e.g. https://buymeacoffee.com/<name>; the button stays hidden while empty
 const PUSH_MS = 10_000;
 
 const $ = (id) => document.getElementById(id);
-const tabId = Number(new URLSearchParams(location.search).get('tab'));
+const params = new URLSearchParams(location.search);
+const tabId = Number(params.get('tab')) || null; // null: opened only to view a stored recording
+const recordingKey = `rec:${tabId}`;
 const live = newSession();
 let viewed = null; // a finished recording or an imported file; null means live
 let viewedName = '';
-let recordingFrom = null;
-let unsaved = false;
+let recording = null; // { id, from } while the background worker records this tab
 let selected = null;
-let tabGone = false;
+let pinned = false; // the user picked this connection; otherwise follow the one that is connected
+let tabGone = !tabId;
 const current = () => viewed ?? live;
 const mask = (v) => ($('mask').checked ? maskIps(v) : v);
+const range = createRange([$('range'), $('item').querySelector('[data-part=range]')], () => render());
+const itemWindow = createItemWindow($('item'), mask);
+let tab = 'graphs';
 
 // ---------- live data ----------
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.tab?.id !== tabId) return;
-  if (msg?.type === 'hello') reply({ watching: true });
-  if (msg?.type !== 'peers') return;
-  reply({ watching: true });
-  if (sender.frameId === 0 || !live.page.url) live.page = { url: String(msg.page?.url ?? ''), title: String(msg.page?.title ?? '') };
-  try { ingest(live, msg, sender.frameId, recordingFrom !== null); } catch (err) { console.error('Ignored malformed stats', err); }
-  if (!viewed) render();
+  if (msg?.type === 'finished' && msg.tabId === tabId && !sender.tab) {
+    reply({ shown: true });
+    viewRecording(msg.id);
+    chrome.windows.getCurrent().then((w) => chrome.windows.update(w.id, { focused: true })).catch(() => {});
+    return;
+  }
 });
-chrome.tabs.sendMessage(tabId, { type: 'start' }).catch(() => {}); // no content script: the empty state explains
+if (tabId) {
+  follow(tabId, live, () => { if (!viewed) render(); });
+  chrome.tabs.get(tabId).catch(() => { tabGone = true; render(); });
+}
+chrome.storage.session.onChanged.addListener((changes) => {
+  if (changes[recordingKey]) { recording = changes[recordingKey].newValue ?? null; renderStatus(); }
+});
 chrome.tabs.onRemoved.addListener((id) => { if (id === tabId) { tabGone = true; render(); } });
 setInterval(() => { closeSilent(live); renderStatus(); }, 1000);
 
 // ---------- rendering ----------
 
-const n = (v, digits = 0, unit = '') => (Number.isFinite(v) ? `${v.toFixed(digits)}${unit}` : '–');
-const bitrate = (kbps) => (kbps >= 1000 ? n(kbps / 1000, 2, ' Mbps') : n(kbps, 0, ' kbps'));
 const cell = (v, numeric) => el('td', { className: numeric ? 'n' : '' }, v instanceof Node ? v : String(v ?? '–'));
 const head = (...names) => el('tr', {}, ...names.map(([name, numeric]) => el('th', { className: numeric ? 'n' : '', scope: 'col' }, name)));
 
@@ -49,58 +67,98 @@ const charts = [
   { title: 'Round-trip time', unit: 'ms', digits: 0, series: [{ key: 'rttMs', label: 'RTT', color: '--s1' }] },
   { title: 'Jitter', unit: 'ms', digits: 1, series: [{ key: 'inJitterMs', ...IN }, { key: 'outJitterMs', ...OUT }] },
   { title: 'Video frame rate', unit: 'fps', worst: Math.min, series: [{ key: 'inFps', ...IN }, { key: 'outFps', ...OUT }] },
-].map(createChart);
+  { title: 'Jitter buffer delay', unit: 'ms', series: [{ key: 'inBufferMs', ...IN }] },
+  { title: 'Data channels', unit: 'kbps', digits: 1, series: [{ key: 'dataInKbps', ...IN }, { key: 'dataOutKbps', ...OUT }] },
+  { title: 'Data channel messages', unit: '/s', digits: 1, series: [{ key: 'dataInMessages', ...IN }, { key: 'dataOutMessages', ...OUT }] },
+].map((options) => ({ ...createChart(options), forData: options.series[0].key.startsWith('data') }));
 $('charts').append(...charts.map((c) => c.node));
 
 function renderStatus() {
-  const seconds = recordingFrom === null ? 0 : Math.floor((Date.now() - recordingFrom) / 1000);
-  const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  $('status').textContent = viewed ? viewedName : tabGone ? 'The tab was closed' : 'Live';
-  $('record').textContent = recordingFrom === null ? 'Record' : `Stop ${time}`;
-  $('record').classList.toggle('recording', recordingFrom !== null);
+  $('status').textContent = viewed ? viewedName : tabGone ? 'The tab was closed' : waiting(recording) || 'Live';
+  $('record').textContent = recording ? `Stop ${duration(Date.now() - recording.from)}` : 'Record';
+  $('record').classList.toggle('recording', Boolean(recording));
   $('record').hidden = Boolean(viewed);
-  $('record').disabled = tabGone && recordingFrom === null;
-  $('live').hidden = !viewed;
-  $('import').disabled = recordingFrom !== null;
+  $('record').disabled = tabGone && !recording;
+  $('live').hidden = !viewed || (tabGone && !live.peers.length);
 }
 
 function renderPeerList(peers) {
-  const options = peers.map((p, i) => {
+  sync($('peers'), peers.map((p, i) => ({ ...p, key: p.id, number: i + 1 })), (p) => el('button', { type: 'button', onclick: () => { selected = p.id; pinned = true; render(); } }), (node, p) => {
+    const { name, content } = describePeer(p);
     let host = p.url;
     try { host = new URL(p.url).host; } catch { /* keep as is */ }
-    return [p.id, `#${i + 1} ${host}, ${p.state}, opened ${clock(p.createdAt)}`];
+    const level = { connected: 'good', failed: 'critical', disconnected: 'serious', connecting: 'warning', new: 'warning' }[p.state] ?? '';
+    node.ariaCurrent = String(p.id === selected);
+    node.replaceChildren(
+      el('b', {}, `${p.number}. ${mask(name || host)}`),
+      el('span', {}, el('span', { className: `dot ${level}` }), `${p.state}, opened ${clock(p.createdAt)}`),
+      el('span', {}, content || 'no tracks yet'));
   });
-  // Rebuilding an open <select> closes it, so only touch it on change.
-  const signature = JSON.stringify(options);
-  if ($('peer').dataset.signature !== signature) {
-    $('peer').replaceChildren(...options.map(([value, label]) => el('option', { value }, label)));
-    $('peer').dataset.signature = signature;
-  }
-  $('peer').value = selected ?? '';
 }
 
-function renderTiles(peer) {
+function renderTiles(peer, whole) {
   const s = peer.samples.at(-1);
-  const scores = summarize(peer.samples.map((x) => x.score));
-  const score = viewed ? scores?.avg ?? null : s?.score ?? null;
-  const g = grade(score);
-  const tile = (label, value, note = '') => el('div', { className: 'tile' }, el('div', { className: 'label' }, label), el('div', { className: 'value' }, value), el('div', { className: 'note' }, note));
   const value = (key) => (viewed ? summarize(peer.samples.map((x) => x[key]))?.avg : s?.[key]);
   const note = viewed ? 'average' : '';
+  const score = value('score') ?? null;
+  const g = grade(score);
+  const tile = (label, text, extra = '') => el('div', { className: 'tile' }, el('div', { className: 'label' }, label), el('div', { className: 'value' }, text), el('div', { className: 'label' }, extra));
   const loss = [value('inLossPct'), value('outLossPct')].filter(Number.isFinite);
-  const { local, remote } = s?.path ?? {};
+  const time = connectionTime(whole, viewed ? whole.samples.at(-1)?.t ?? 0 : Date.now());
   $('tiles').replaceChildren(
-    el('div', { className: 'tile hero' },
+    el('div', { className: 'tile hero', title: 'Audio: MOS estimated with a simplified E-model. Video: a score from loss, delay, frame rate and freezes. The worst active stream counts.' },
       el('div', { className: 'label' }, viewed ? 'Average quality, of 5' : 'Quality now, of 5'),
       el('div', { className: 'value' }, n(score, 1)),
       el('div', {}, el('span', { className: `dot ${g.level}` }), g.label)),
-    tile('Connection', peer.state),
+    tile('Connection', peer.state, time?.drops ? `${time.drops} drop${time.drops > 1 ? 's' : ''}` : ''),
+    tile('Time connected', time ? duration(time.ms) : '–', time ? `since ${clock(time.since)}` : ''),
     tile('Round-trip time', n(value('rttMs'), 0, ' ms'), note),
     tile('Packet loss', loss.length ? n(Math.max(...loss), 1, '%') : '–', viewed ? 'average, worst direction' : 'worst stream'),
     tile('Receiving', bitrate(value('inKbps')), note),
     tile('Sending', bitrate(value('outKbps')), viewed ? note : s?.availableOutKbps ? `${bitrate(s.availableOutKbps)} available` : ''),
-    tile('Path', local ? ([local.type, remote?.type].includes('relay') ? 'Relayed' : 'Direct') : '–', local ? `${local.type} to ${remote?.type ?? '?'}, ${local.protocol ?? '?'}` : ''),
   );
+}
+
+/** The connection as a cable: this browser, any TURN relay, the other side. */
+function renderCable(peer) {
+  const s = peer.samples.at(-1);
+  const { local, remote } = s?.path ?? {};
+  const end = (name, detail) => el('div', { className: 'end' }, el('b', {}, name), el('span', {}, detail));
+  const wire = (label) => el('div', { className: `wire${peer.state === 'connected' ? ' on' : ''}` }, el('span', {}, label));
+  const relay = [local?.type === 'relay' && 'your side', remote?.type === 'relay' && 'their side'].filter(Boolean);
+  const transport = local?.protocol?.toUpperCase() ?? '';
+  $('cable').replaceChildren(
+    end('This browser', local ? `${local.type} candidate` : 'no path yet'),
+    ...(relay.length ? [wire(local.relayProtocol?.toUpperCase() ?? transport), end('TURN relay', `used by ${relay.join(' and ')}`)] : []),
+    wire(local ? `${relay.length ? '' : 'Direct, '}${transport}` : 'Not connected'),
+    end('Other side', remote ? `${remote.type} candidate` : 'unknown'),
+  );
+}
+
+function renderLanes(peer) {
+  const items = listItems(peer);
+  const groups = { out: items.filter((i) => i.dir === 'out'), in: items.filter((i) => i.dir === 'in'), data: items.filter((i) => i.type === 'data') };
+  for (const [group, list] of Object.entries(groups)) {
+    $(`lanes-${group}`).hidden = !list.length;
+    const box = $(`lanes-${group}`).querySelector('.lanes');
+    sync(box, list, (item) => el('button', { type: 'button', onclick: () => itemWindow.open(selected, item.key) }), (node, item) => {
+      const s = item.last;
+      const rows = rowsOf(peer, item);
+      const trend = downsample(rows, ['kbps', 'inKbps', 'outKbps'], Math.max, 120);
+      const problem = s && item.active && item.type !== 'data' ? grade(rows.at(-1)?.score) : null;
+      const detail = !s ? 'no data in this period' : item.type === 'data' ? `${s.messagesReceived ?? 0} in, ${s.messagesSent ?? 0} out`
+        : [s.codec, s.width ? `${s.width}×${s.height}, ${n(s.fps)} fps` : null, Number.isFinite(s.lossPct) ? `${n(s.lossPct, 1)}% loss` : null].filter(Boolean).join(', ');
+      node.className = `lane${item.active ? '' : ' ended'}`;
+      node.replaceChildren(
+        el('span', { className: `badge ${item.dir ?? 'data'}` }, icon(item.type)),
+        el('span', { className: 'what' }, el('b', {}, mask(item.name)), el('span', {}, `${item.active ? '' : 'Ended. '}${detail}`)),
+        sparkline(trend.map((r) => (item.type === 'data' ? (r.inKbps === null && r.outKbps === null ? null : (r.inKbps ?? 0) + (r.outKbps ?? 0)) : r.kbps)), item.type === 'data' ? '--s3' : item.dir === 'in' ? '--s1' : '--s2'),
+        el('span', { className: 'rate' }, el('b', {}, s && item.active ? bitrate(item.type === 'data' ? (s.inKbps ?? 0) + (s.outKbps ?? 0) : s.kbps) : '–'),
+          problem ? el('span', {}, el('span', { className: `dot ${problem.level}` }), problem.label) : el('span', {}, item.channel?.state ?? '')),
+      );
+    });
+  }
+  $('noItems').hidden = items.length > 0;
 }
 
 function renderFindings(peer) {
@@ -120,35 +178,52 @@ function renderTables(peer) {
 
   const last = peer.samples.at(-1);
   $('streams').replaceChildren(
-    head(['Stream'], ['Codec'], ['Bitrate', 1], ['Loss', 1], ['Jitter', 1], ['Buffer', 1], ['Video'], ['NACK/s', 1], ['PLI/s', 1], ['Codec time', 1], ['Limited by'], ['Implementation']),
+    head(['Stream'], ['Name'], ['Codec'], ['Bitrate', 1], ['Loss', 1], ['Jitter', 1], ['Buffer', 1], ['Video'], ['NACK/s', 1], ['PLI/s', 1], ['Codec time', 1], ['Limited by'], ['Implementation']),
     ...(last?.streams ?? []).map((s) => el('tr', {},
-      cell(`${s.dir === 'in' ? 'Receiving' : 'Sending'} ${s.kind}${s.rid ? ` (${s.rid})` : ''} ${s.ssrc ?? ''}`), cell(s.codec), cell(bitrate(s.kbps), true),
+      cell(`${s.dir === 'in' ? 'Receiving' : 'Sending'} ${s.kind}${s.rid ? ` (${s.rid})` : ''} ${s.ssrc ?? ''}`), cell(mask(trackName(peer.identity.tracks.find((t) => t.trackId === s.trackId)))), cell(s.codec), cell(bitrate(s.kbps), true),
       cell(n(s.lossPct, 1, '%'), true), cell(n(s.jitterMs, 1, ' ms'), true), cell(n(s.bufferMs, 0, ' ms'), true),
       cell(s.width ? `${s.width}×${s.height} at ${n(s.fps)} fps` : '–'), cell(n(s.nackPerSec, 1), true), cell(n(s.pliPerSec, 1), true),
       cell(n(s.codecMs, 1, ' ms'), true), cell(s.limitedBy), cell(s.implementation))),
   );
 
-  const side = (name, c) => el('tr', {}, cell(name), cell(c?.type), cell(mask(c?.address) || 'hidden by browser'), cell(c?.port), cell(c?.relayProtocol ? `${c.protocol}, ${c.relayProtocol} to TURN` : c?.protocol), cell(c?.networkType));
-  $('path').replaceChildren(head(['Side'], ['Candidate type'], ['Address'], ['Port'], ['Protocol'], ['Network']), ...(last?.path ? [side('Local', last.path.local), side('Remote', last.path.remote)] : []));
+  const { channels, tracks, tags } = peer.identity;
+  // Channels that are gone have no stats in the last sample; their last known values are further back.
+  const lastOf = (c) => last?.channels?.find((x) => x.id === c.id) ?? peer.samples.findLast((s) => s.channels?.some((x) => x.id === c.id && x.label === c.label))?.channels.find((x) => x.id === c.id);
+  $('channelSection').hidden = !channels.length;
+  $('channels').replaceChildren(
+    head(['Label'], ['ID', 1], ['Protocol'], ['State'], ['Delivery'], ['Receiving', 1], ['Sending', 1], ['Messages in', 1], ['Messages out', 1], ['Waiting to send', 1], ['Tags']),
+    ...channels.map((c) => {
+      const s = lastOf(c);
+      return el('tr', {}, cell(mask(c.label) || '(no label)'), cell(c.id, true), cell(c.protocol || '–'), cell(c.state), cell(c.delivery), cell(n(s?.inKbps, 1, ' kbps'), true), cell(n(s?.outKbps, 1, ' kbps'), true),
+        cell(n(s?.messagesReceived), true), cell(n(s?.messagesSent), true), cell(n(s?.bufferedBytes, 0, ' B'), true), cell(mask(tagText(c.tags)) || '–'));
+    }),
+  );
+  $('tracks').replaceChildren(head(['Track'], ['mid'], ['State'], ['Track ID'], ['Label'], ['Stream IDs'], ['Tags set by the app']), ...tracks.map((t) => el('tr', {},
+    cell(`${t.dir === 'in' ? 'Receiving' : 'Sending'} ${t.kind}${t.contentHint ? ` (${t.contentHint})` : ''}`), cell(t.mid || '–'), cell(t.state), cell(t.trackId), cell(mask(t.label) || '–'), cell(t.streams.map((s) => s.id).join(', ') || '–'),
+    cell(mask([t.tags, ...t.streams.map((s) => s.tags), ...t.elements].map(tagText).filter(Boolean).join('; ')) || '–'))));
+  const found = [...Object.entries(tags).map(([k, v]) => [`Connection object: ${k}`, v]), ...sdpTags(peer.events)];
+  $('tagBox').hidden = !found.length;
+  $('tags').replaceChildren(head(['Found in'], ['Value']), ...found.map(([k, v]) => el('tr', {}, cell(k), cell(mask(v)))));
+
+  renderNetwork($, peer, mask);
   const servers = Array.isArray(peer.config?.iceServers) ? peer.config.iceServers.flatMap((s) => s?.urls ?? []) : [];
-  $('servers').textContent = `ICE servers: ${mask(servers.join(', ')) || 'none configured'}. Transport policy: ${peer.config?.iceTransportPolicy ?? 'all'}.`;
+  $('testServers').hidden = !servers.length;
+  $('testServers').onclick = () => openTools(servers.join('\n'));
+  $('servers').textContent = `${mask(servers.join(', ')) || 'None configured'}. Transport policy: ${peer.config?.iceTransportPolicy ?? 'all'}.`;
 }
 
 function renderLogs(peer) {
-  const log = $('log');
   const signature = `${peer.id} ${peer.events.at(-1)?.seq} ${$('mask').checked} ${viewedName}`;
-  if (log.open && log.dataset.signature !== signature) {
-    log.dataset.signature = signature;
-    log.querySelector('table').replaceChildren(head(['Time'], ['Event'], ['Detail']), ...peer.events.map((e) => {
+  if (tab === 'log' && $('log').dataset.signature !== signature) {
+    $('log').dataset.signature = signature;
+    $('log').replaceChildren(head(['Time'], ['Event'], ['Detail']), ...peer.events.map((e) => {
       const detail = mask(e.data);
       const [first, ...rest] = detail.split('\n');
       return el('tr', {}, cell(clock(e.t)), cell(e.type), cell(rest.length ? el('details', {}, el('summary', {}, `${first} SDP`), rest.join('\n')) : detail));
     }));
   }
-  if ($('raw').open) {
-    const pre = $('raw').querySelector('pre');
-    if (!getSelection().containsNode(pre, true) || getSelection().isCollapsed) pre.textContent = JSON.stringify(mask(peer.lastStats), null, 2);
-  }
+  // Leave the text alone while the user is selecting it.
+  if (tab === 'raw' && (getSelection().isCollapsed || !getSelection().containsNode($('raw'), true))) $('raw').textContent = JSON.stringify(mask(peer.lastStats), null, 2);
 }
 
 function render() {
@@ -158,50 +233,84 @@ function render() {
   $('page').title = session.page.url;
   document.title = `Peeriscope${session.page.title ? `: ${session.page.title}` : ''}`;
   const { peers } = session;
-  if (!peers.some((p) => p.id === selected)) selected = (peers.findLast((p) => p.state === 'connected') ?? peers.at(-1))?.id ?? null;
+  const shown = peers.find((p) => p.id === selected);
+  if (!shown) pinned = false;
+  if (!shown || (!pinned && shown.state !== 'connected')) selected = (peers.findLast((p) => p.state === 'connected') ?? shown ?? peers.at(-1))?.id ?? null;
   renderPeerList(peers);
-  const peer = peers.find((p) => p.id === selected);
+  const whole = peers.find((p) => p.id === selected);
+  const peer = whole && { ...whole, samples: inRange(whole.samples, range.get()) }; // everything below shows the chosen period
   $('empty').hidden = Boolean(peer);
   $('content').hidden = !peer;
   $('export').disabled = $('report').disabled = !peer;
   if (!peer) return;
+  range.describe(whole.samples, peer.samples);
   const [first, last] = [peer.samples[0]?.t, peer.samples.at(-1)?.t];
-  $('period').textContent = `${first ? `${new Date(first).toLocaleString()} to ${new Date(last).toLocaleString()}. ` : ''}${mask(session.page.url)}. ${session.userAgent}`;
-  renderTiles(peer);
+  $('period').textContent = `Connection: ${mask(Object.values(describePeer(peer)).filter(Boolean).join(', ')) || peer.id}. ${first ? `${new Date(first).toLocaleString()} to ${new Date(last).toLocaleString()}. ` : ''}${mask(session.page.url)}. ${session.userAgent}`;
+  renderTiles(peer, whole);
+  renderCable(peer);
+  renderLanes(peer);
+  itemWindow.update(peers, Boolean(viewed), (samples) => inRange(samples, range.get()));
   renderFindings(peer);
-  charts.forEach((c) => c.update(peer.samples));
+  for (const c of charts) {
+    c.node.hidden = c.forData && !peer.samples.some((s) => s.channels?.length);
+    if (!c.node.hidden) c.update(peer.samples);
+  }
   renderTables(peer);
   renderLogs(peer);
 }
 
-$('peer').onchange = (e) => { selected = e.target.value; render(); };
-$('log').ontoggle = $('raw').ontoggle = () => render();
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function showTab(name) {
+  tab = name;
+  for (const t of tabs) {
+    const on = t.dataset.tab === name;
+    t.ariaSelected = String(on);
+    t.tabIndex = on ? 0 : -1;
+    $(`panel-${t.dataset.tab}`).classList.toggle('off', !on);
+  }
+  render();
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => showTab(t.dataset.tab);
+  t.onkeydown = (e) => {
+    const next = tabs.at((i + ({ ArrowLeft: -1, ArrowRight: 1 }[e.key] ?? NaN)) % tabs.length);
+    if (!e.key.startsWith('Arrow') || !next || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    next.focus();
+    showTab(next.dataset.tab);
+  };
+});
 $('mask').onchange = (e) => { chrome.storage.local.set({ mask: e.target.checked }); render(); };
 
 // ---------- record, import, export ----------
 
-const okToDiscard = () => !unsaved || confirm('This recording has not been exported as JSON. Discard it?');
-function view(session, name) { viewed = session; viewedName = name; render(); }
+function view(session, name) {
+  itemWindow.close();
+  range.reset(!session);
+  viewed = session;
+  viewedName = name;
+  render();
+}
 
-$('record').onclick = () => {
-  if (recordingFrom === null) { recordingFrom = Date.now(); return renderStatus(); }
-  const recording = slice(live, recordingFrom);
-  recordingFrom = null;
-  unsaved = recording.peers.length > 0;
-  view(recording, unsaved ? 'Recording, not exported yet' : 'Recording is empty');
+const endings = { connection: 'stopped when the connection ended', tab: 'stopped when the tab was closed', storage: 'stopped because the disk is full' };
+async function viewRecording(id) {
+  const found = await recordings.load(id);
+  if (!found) return alert('This recording was deleted.');
+  const { startedAt, reason } = found.header;
+  view(found.session, `Recording of ${clock(startedAt)}${endings[reason] ? `, ${endings[reason]}` : ''}`);
+}
+$('record').onclick = async () => {
+  const result = await chrome.runtime.sendMessage({ type: recording ? 'stop' : 'record', tabId });
+  if (result?.error) alert(result.error);
 };
-$('live').onclick = () => { if (okToDiscard()) { unsaved = false; view(null, ''); } };
-// ponytail: recordings live in memory; stream to IndexedDB if multi-hour captures become common
-addEventListener('beforeunload', (e) => { if (recordingFrom !== null || unsaved) e.preventDefault(); });
+$('live').onclick = () => view(null, '');
 
-$('import').onclick = () => { if (okToDiscard()) $('file').click(); };
+$('import').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
   const [file] = e.target.files;
   e.target.value = '';
   if (!file) return;
   try {
     const session = parseSession(await file.text());
-    unsaved = false;
     view(session, `File: ${file.name}`);
   } catch (err) { alert(`Could not import ${file.name}. ${err.message}`); }
 };
@@ -222,8 +331,9 @@ $('export').onchange = (e) => {
   const stamp = new Date(session.startedAt).toISOString().slice(0, 19).replace(/[:T]/g, '-');
   el('a', { href: url, download: `peeriscope-${stamp}.${extension}` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  if (viewed && format === 'json' && unsaved) { unsaved = false; viewedName = 'Recording, exported'; renderStatus(); }
 };
+const openTools = (servers) => chrome.tabs.create({ url: `${chrome.runtime.getURL('ui/tools.html')}${servers ? `?${new URLSearchParams({ servers })}` : ''}` });
+$('tools').onclick = () => openTools();
 $('report').onclick = () => print(); // the print stylesheet is the report; "Save as PDF" is built into the browser
 
 // ---------- push ----------
@@ -296,4 +406,6 @@ if (COFFEE_URL) Object.assign($('coffee'), { href: COFFEE_URL, hidden: false });
 const saved = await chrome.storage.local.get(['mask', 'push']);
 $('mask').checked = saved.mask ?? true;
 if (saved.push?.enabled) setPush(saved.push);
+recording = (await chrome.storage.session.get(recordingKey))[recordingKey] ?? null;
 render();
+if (params.get('recording')) viewRecording(params.get('recording'));

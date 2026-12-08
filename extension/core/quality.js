@@ -19,9 +19,11 @@ export function videoScore({ rttMs, lossPct, fps, freezes }) {
   return clamp(score, 1, 5);
 }
 
+export const streamScore = (s) => (!(s.pps > 0) ? null : s.kind === 'audio' ? audioScore(s) : videoScore(s));
+
 /** Worst active stream, because that is the one the user complains about. Idle streams are ignored. */
 export function sampleScore(sample) {
-  const scores = sample.streams.filter((s) => s.pps > 0).map((s) => (s.kind === 'audio' ? audioScore(s) : videoScore(s)));
+  const scores = sample.streams.map(streamScore).filter((s) => s !== null);
   return scores.length ? Math.min(...scores) : null;
 }
 

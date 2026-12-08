@@ -3,6 +3,8 @@
   const toPage = (cmd) => document.dispatchEvent(new CustomEvent('peeriscope:down', { detail: cmd }));
   const page = () => ({ url: location.origin + location.pathname, title: document.title }); // no query or hash: may hold tokens
 
+  let unanswered = 0;
+
   async function up(msg) {
     try {
       return await chrome.runtime.sendMessage({ ...msg, page: page() });
@@ -14,10 +16,15 @@
     try { msg = JSON.parse(e.detail); } catch { return; }
     if (msg?.type !== 'count' && msg?.type !== 'peers') return;
     const reply = await up(msg);
-    if (msg.type === 'peers' && !reply?.watching) toPage('stop');
+    if (msg.type !== 'peers') return;
+    // The popup, dashboard and recorder come and go; one missed answer does not mean nobody is watching.
+    unanswered = reply?.watching ? 0 : unanswered + 1;
+    if (unanswered >= 3) toPage('stop');
   });
 
-  chrome.runtime.onMessage.addListener((msg) => { if (msg?.type === 'start') toPage('start'); });
+  chrome.runtime.onMessage.addListener((msg) => { 
+    if (msg?.type === 'start' || msg?.type === 'poll') { unanswered = 0; toPage(msg.type); }
+  });
 
   // A frame that loads while the dashboard is open starts right away. Listeners in page.js
   // may not exist yet at document_start, hence the wait for the reply.

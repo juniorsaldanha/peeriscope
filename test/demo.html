@@ -4,9 +4,9 @@
 <h1>Loopback call</h1>
 <p>Two peer connections in one page, with a generated video and tone. No camera needed.</p>
 <button id="startCall">Start</button> <button id="stopCall">Stop</button>
-<video id="v" autoplay muted playsinline width="480"></video>
+<video id="v" data-participant="Alice's camera" autoplay muted playsinline width="480"></video>
 <script>
-let a, b, draw;
+let a, b, draw, talk;
 startCall.onclick = async () => {
   stopCall.click();
   const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
@@ -19,6 +19,11 @@ startCall.onclick = async () => {
   tone.connect(out); tone.start();
   const config = { iceServers: [{ urls: 'stun:127.0.0.1:9', username: 'u', credential: 'TOPSECRET' }] };
   a = new RTCPeerConnection(config); b = new RTCPeerConnection();
+  a.peerName = 'alice'; b.peerName = 'bob'; a.authToken = 'TAGSECRET';
+  const chat = a.createDataChannel('chat', { protocol: 'json', maxRetransmits: 3 });
+  chat.onopen = () => { talk = setInterval(() => chat.send('PRIVATEMESSAGE'), 200); };
+  a.createDataChannel('files').room = 'room-42';
+  b.ondatachannel = (e) => { if (e.channel.label === 'chat') e.channel.onmessage = () => e.channel.send('ok'); };
   a.onicecandidate = (e) => b.addIceCandidate(e.candidate); b.onicecandidate = (e) => a.addIceCandidate(e.candidate);
   b.ontrack = (e) => { v.srcObject = e.streams[0]; };
   const stream = new MediaStream([...canvas.captureStream(30).getTracks(), ...out.stream.getTracks()]);
@@ -26,5 +31,5 @@ startCall.onclick = async () => {
   await a.setLocalDescription(); await b.setRemoteDescription(a.localDescription);
   await b.setLocalDescription(); await a.setRemoteDescription(b.localDescription);
 };
-stopCall.onclick = () => { clearInterval(draw); a?.close(); b?.close(); };
+stopCall.onclick = () => { clearInterval(draw); clearInterval(talk); a?.close(); b?.close(); };
 </script>

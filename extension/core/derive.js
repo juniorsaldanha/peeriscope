@@ -32,12 +32,19 @@ function stream(s, prev, byId, stats, pairRtt) {
   const seconds = (delta(s, prev, 'timestamp') ?? 0) / 1000;
   const rate = (key, k = 1) => (seconds ? ratio(delta(s, prev, key), seconds, k) : null);
   const codec = byId.get(s.codecId);
+  const source = byId.get(s.mediaSourceId);
   const out = {
     id: String(s.id), dir: inbound ? 'in' : 'out', kind: s.kind === 'audio' ? 'audio' : 'video',
     ssrc: num(s.ssrc), rid: str(s.rid), codec: str(codec?.mimeType)?.split('/')[1] ?? null,
     kbps: rate(inbound ? 'bytesReceived' : 'bytesSent', 8 / 1000),
     pps: rate(inbound ? 'packetsReceived' : 'packetsSent'),
     nackPerSec: rate('nackCount'), pliPerSec: rate('pliCount'),
+    mid: str(s.mid), trackId: str(s.trackIdentifier ?? source?.trackIdentifier),
+    audioLevel: num(s.audioLevel ?? source?.audioLevel),
+    qp: ratio(delta(s, prev, 'qpSum'), delta(s, prev, inbound ? 'framesDecoded' : 'framesEncoded')),
+    keyFrames: delta(s, prev, inbound ? 'keyFramesDecoded' : 'keyFramesEncoded'),
+    firPerSec: rate('firCount'),
+    retransmittedKbps: rate(inbound ? 'retransmittedBytesReceived' : 'retransmittedBytesSent', 8 / 1000),
     fps: num(s.framesPerSecond), width: num(s.frameWidth), height: num(s.frameHeight),
   };
   if (inbound) {
@@ -54,6 +61,8 @@ function stream(s, prev, byId, stats, pairRtt) {
       concealedPct: audible === null ? null
         : ratio(Math.max(0, audible - (delta(s, prev, 'silentConcealedSamples') ?? 0)), delta(s, prev, 'totalSamplesReceived'), 100),
       freezes: delta(s, prev, 'freezeCount'),
+      freezeMs: scale(delta(s, prev, 'totalFreezesDuration'), 1000),
+      discardedPackets: delta(s, prev, 'packetsDiscarded'),
       droppedFrames: delta(s, prev, 'framesDropped'),
       codecMs: ratio(delta(s, prev, 'totalDecodeTime'), delta(s, prev, 'framesDecoded'), 1000),
       implementation: str(s.decoderImplementation),
@@ -66,9 +75,23 @@ function stream(s, prev, byId, stats, pairRtt) {
     lossPct: num(remote?.fractionLost) === null ? null : Math.min(100, Math.max(0, remote.fractionLost * 100)),
     jitterMs: scale(remote?.jitter, 1000),
     targetKbps: scale(s.targetBitrate, 1 / 1000),
+    sourceFps: num(source?.framesPerSecond), sourceWidth: num(source?.width), sourceHeight: num(source?.height),
+    scalabilityMode: str(s.scalabilityMode),
     limitedBy: ['cpu', 'bandwidth', 'other'].includes(s.qualityLimitationReason) ? s.qualityLimitationReason : null,
     codecMs: ratio(delta(s, prev, 'totalEncodeTime'), delta(s, prev, 'framesEncoded'), 1000),
     implementation: str(s.encoderImplementation),
+  };
+}
+
+function channel(s, prev) {
+  const seconds = (delta(s, prev, 'timestamp') ?? 0) / 1000;
+  const rate = (key, k = 1) => (seconds ? ratio(delta(s, prev, key), seconds, k) : null);
+  return {
+    id: num(s.dataChannelIdentifier), label: str(s.label), protocol: str(s.protocol), state: str(s.state),
+    inKbps: rate('bytesReceived', 8 / 1000), outKbps: rate('bytesSent', 8 / 1000),
+    inMessagesPerSec: rate('messagesReceived'), outMessagesPerSec: rate('messagesSent'),
+    messagesReceived: num(s.messagesReceived), messagesSent: num(s.messagesSent),
+    bytesReceived: num(s.bytesReceived), bytesSent: num(s.bytesSent), bufferedBytes: num(s.bufferedAmount),
   };
 }
 
@@ -83,6 +106,8 @@ export function derive(prevStats, stats, t) {
   const streams = stats
     .filter((s) => s.type === 'inbound-rtp' || s.type === 'outbound-rtp')
     .map((s) => stream(s, prevById.get(s.id), byId, stats, pairRtt));
+  const channels = stats.filter((s) => s.type === 'data-channel').map((s) => channel(s, prevById.get(s.id)));
+  const data = (key) => sum(channels.map((c) => c[key]));
   const of = (dir, key) => streams.filter((s) => s.dir === dir).map((s) => s[key] ?? null);
   const prevPair = prevById.get(pair?.id);
   const pairSeconds = (delta(pair, prevPair, 'timestamp') ?? 0) / 1000;
@@ -97,8 +122,12 @@ export function derive(prevStats, stats, t) {
     availableOutKbps: scale(pair?.availableOutgoingBitrate, 1 / 1000),
     inLossPct: max(of('in', 'lossPct')), outLossPct: max(of('out', 'lossPct')),
     inJitterMs: max(of('in', 'jitterMs')), outJitterMs: max(of('out', 'jitterMs')),
+    inBufferMs: max(of('in', 'bufferMs')),
+    dataInKbps: data('inKbps'), dataOutKbps: data('outKbps'),
+    dataInMessages: data('inMessagesPerSec'), dataOutMessages: data('outMessagesPerSec'),
     inFps: max(of('in', 'fps')), outFps: max(of('out', 'fps')),
     path: pair && { local: candidate(byId.get(pair.localCandidateId)) ?? null, remote: candidate(byId.get(pair.remoteCandidateId)) ?? null },
     streams,
+    channels,
   };
 }

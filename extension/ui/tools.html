@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Peeriscope network tools</title>
+  <link rel="icon" href="../icons/48.png">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="tools.css">
+  <script type="module" src="tools.js"></script>
+</head>
+<body>
+  <header><img src="../icons/48.png" alt="" width="28" height="28"><div class="title"><h1>Peeriscope</h1><p>Network tools</p></div></header>
+  <main class="tools">
+    <section>
+      <h2>STUN and TURN test</h2>
+      <p>Checks which servers, ports and protocols work from this network. For TURN it also sends data through the relay.</p>
+      <form id="servers">
+        <label>Servers, one per line <textarea name="urls" rows="4" required spellcheck="false" placeholder="turn:turn.example.com:3478?transport=udp"></textarea></label>
+        <div class="pair"><label>TURN username <input name="username" autocomplete="off" spellcheck="false"></label><label>TURN password <input name="credential" type="password" autocomplete="off"></label></div>
+        <label class="check"><input name="common" type="checkbox"> Also try the common ports of these hosts (3478, 5349, 443, 80)</label>
+        <div><button class="primary">Test servers</button></div>
+        <p class="error" role="alert"></p>
+      </form>
+      <div class="scroll" id="resultBox" hidden><table><thead><tr><th scope="col">Server</th><th scope="col" class="n">Port</th><th scope="col">Protocol</th><th scope="col">Result</th><th scope="col" class="n">Answered in</th><th scope="col">Address given</th><th scope="col">Detail</th></tr></thead><tbody id="results"></tbody></table></div>
+    </section>
+
+    <section>
+      <h2>NAT type</h2>
+      <p>Finds out how your router treats WebRTC traffic: full cone, address-restricted cone, port-restricted cone or symmetric.</p>
+      <form id="nat">
+        <div class="pair"><label>First STUN server <input name="stun1" required spellcheck="false" value="stun:stun.l.google.com:19302"></label><label>Second STUN server, on another address <input name="stun2" required spellcheck="false" value="stun:stun.cloudflare.com:3478"></label></div>
+        <label>TURN server, optional <input name="turn" spellcheck="false" placeholder="turn:turn.example.com:3478?transport=udp"></label>
+        <div class="pair"><label>TURN username <input name="username" autocomplete="off" spellcheck="false"></label><label>TURN password <input name="credential" type="password" autocomplete="off"></label></div>
+        <p class="hint">Two STUN servers are enough to spot a symmetric NAT. Telling the three cone types apart needs a TURN server on the internet, outside your network: it plays the stranger that tries to reach you. It must relay from the same IP address it listens on.</p>
+        <div><button class="primary">Detect NAT type</button></div>
+        <p class="error" role="alert"></p>
+      </form>
+      <div id="natResult" role="status"></div>
+    </section>
+    <p class="hint">Tests run only when you press a button. They contact the servers above, which see your public IP address. Passwords are not stored.</p>
+  </main>
+</body>
+</html>

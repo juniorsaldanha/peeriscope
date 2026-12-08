@@ -1,31 +1,20 @@
 // Small SVG time-series chart: gaps for missing data, crosshair tooltip, arrow-key access.
+import { el, svg, clock } from './dom.js';
+
 const W = 480; const H = 170; const L = 50; const R = 8; const T = 8; const B = 20;
 const MAX_POINTS = 400;
 
 // The hovered time is shared, so every chart on the page shows the same moment.
 let hover = null;
 const crosshairs = [];
+export const clearHover = () => setHover(null);
 function setHover(t) { hover = t; crosshairs.forEach((show) => show()); }
-
-export function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  Object.assign(node, props);
-  node.append(...children.filter((c) => c !== null && c !== undefined));
-  return node;
-}
-function svg(tag, attrs = {}, text) {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 function niceMax(v) {
   if (!(v > 0)) return 1;
   const p = 10 ** Math.floor(Math.log10(v));
   return [1, 2, 4, 5, 10].find((m) => m * p >= v) * p;
 }
-export const clock = (t) => new Date(t).toLocaleTimeString([], { hour12: false });
 
 /** Long recordings: one point per bucket, keeping the worst value so spikes stay visible. */
 export function downsample(samples, keys, worst, limit = MAX_POINTS) {
@@ -60,9 +49,10 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
     if (!p) return;
     root.append(svg('line', { class: 'cross', x1: x(p.t), x2: x(p.t), y1: T, y2: H - B }));
     tip.replaceChildren(clock(p.t), ...series.map((s) => el('div', {}, key(s), el('b', {}, p[s.key] === null ? 'no data' : `${p[s.key].toFixed(digits)} ${unit}`), ` ${s.label}`)));
-    const left = x(p.t) / W < 0.5;
-    tip.style.left = left ? `${(x(p.t) / W) * 100 + 5}%` : 'auto';
-    tip.style.right = left ? 'auto' : `${100 - (x(p.t) / W) * 100 + 3}%`;
+    // Beside the crosshair, on the side with more room, and never outside the chart.
+    const at = root.getBoundingClientRect().left - node.getBoundingClientRect().left + (x(p.t) / W) * root.getBoundingClientRect().width;
+    const wanted = x(p.t) / W < 0.5 ? at + 10 : at - tip.offsetWidth - 10;
+    tip.style.left = `${Math.max(4, Math.min(wanted, node.clientWidth - tip.offsetWidth - 4))}px`;
   }
 
   crosshairs.push(showHover);
@@ -95,7 +85,7 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
       const v = top * f;
       root.append(
         svg('line', { class: f ? 'grid' : 'axis', x1: L, x2: W - R, y1: y(v), y2: y(v) }),
-        svg('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, v >= 10_000 ? `${+(v / 1000).toFixed(1)}K` : String(+v.toFixed(2))),
+        svg('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, v >= 10_000 ? v >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : `${+(v / 1000).toFixed(1)}K` : String(+v.toFixed(2))),
       );
     }
     if (points.length > 1) {

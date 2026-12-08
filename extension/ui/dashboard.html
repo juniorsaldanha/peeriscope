@@ -26,38 +26,92 @@
       </select>
       <button id="report">PDF report</button>
       <button id="push">Push metrics</button>
+      <button id="tools">Network tools</button>
       <a id="coffee" target="_blank" rel="noopener" hidden>Buy me a coffee</a>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
   </header>
 
-  <main>
-    <div class="filters">
-      <label>Connection <select id="peer"></select></label>
-      <label><input id="mask" type="checkbox" checked> Hide IP addresses (here and in exports)</label>
-      <span id="pushStatus" role="status"></span>
-    </div>
+  <div class="layout">
+    <nav aria-label="Connections">
+      <h2>Connections</h2>
+      <div id="peers"></div>
+      <div class="options">
+        <label><input id="mask" type="checkbox" checked> Hide IP addresses, here and in exports</label>
+        <p id="pushStatus" role="status"></p>
+      </div>
+    </nav>
 
-    <p id="period"></p>
+    <main>
+      <p id="period"></p>
 
-    <section id="empty">
-      <h2>Waiting for a WebRTC connection</h2>
-      <p>Start or join a call in the tab you opened Peeriscope from. If the page was open before Peeriscope was installed, reload it.</p>
-    </section>
-
-    <div id="content" hidden>
-      <section id="tiles" aria-label="Current values"></section>
-      <section><h2>Findings</h2><ul id="findings"></ul></section>
-      <section><h2>Over time</h2><div id="charts"></div></section>
-      <section><h2>Summary</h2><div class="scroll"><table id="summary"></table></div></section>
-      <section><h2>Streams, latest values</h2><div class="scroll"><table id="streams"></table></div></section>
-      <section><h2>Network path</h2><div class="scroll"><table id="path"></table></div><p id="servers"></p></section>
-      <section class="logs">
-        <details id="log" open><summary>Connection log</summary><div class="scroll tall"><table></table></div></details>
-        <details id="raw"><summary>Raw getStats()</summary><pre></pre></details>
+      <section id="empty">
+        <h2>Waiting for a WebRTC connection</h2>
+        <p>Start or join a call in the tab you opened Peeriscope from. If the page was open before Peeriscope was installed, reload it.</p>
       </section>
+
+      <div id="content" hidden>
+        <div id="range" class="range"></div>
+        <section id="tiles" aria-label="Current values"></section>
+        <section><h2>Findings</h2><ul id="findings"></ul></section>
+
+        <section class="flow" aria-label="Tracks and data channels">
+          <div id="cable"></div>
+          <div class="directions">
+            <div id="lanes-out"><h2>Sending</h2><div class="lanes"></div></div>
+            <div id="lanes-in"><h2>Receiving</h2><div class="lanes"></div></div>
+          </div>
+          <div id="lanes-data"><h2>Data channels</h2><div class="lanes"></div></div>
+          <p id="noItems" class="hint">No tracks or data channels yet.</p>
+          <p class="hint">Click a track or channel for its graphs and history. The lines show bitrate.</p>
+        </section>
+
+        <div role="tablist" aria-label="Details of this connection">
+          <button role="tab" data-tab="graphs" aria-controls="panel-graphs" aria-selected="true">Graphs</button>
+          <button role="tab" data-tab="values" aria-controls="panel-values" aria-selected="false" tabindex="-1">All values</button>
+          <button role="tab" data-tab="names" aria-controls="panel-names" aria-selected="false" tabindex="-1">Names and tags</button>
+          <button role="tab" data-tab="network" aria-controls="panel-network" aria-selected="false" tabindex="-1">Network</button>
+          <button role="tab" data-tab="log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log</button>
+          <button role="tab" data-tab="raw" aria-controls="panel-raw" aria-selected="false" tabindex="-1">Raw stats</button>
+        </div>
+        <div role="tabpanel" id="panel-graphs"><div id="charts" class="charts"></div></div>
+        <div role="tabpanel" id="panel-values" class="off">
+          <section><h2>Summary</h2><div class="scroll"><table id="summary"></table></div></section>
+          <section><h2>Audio and video, latest values</h2><div class="scroll"><table id="streams"></table></div></section>
+          <section id="channelSection"><h2>Data channels</h2><div class="scroll"><table id="channels"></table></div></section>
+        </div>
+        <div role="tabpanel" id="panel-names" class="off">
+          <section><h2>Tracks</h2><div class="scroll"><table id="tracks"></table></div></section>
+          <section id="tagBox"><h2>Connection</h2><div class="scroll"><table id="tags"></table></div></section>
+        </div>
+        <div role="tabpanel" id="panel-network" class="off">
+          <section><h2>Connection attempts</h2><p id="attemptsNote" class="hint"></p><div class="scroll"><table id="attempts"></table></div></section>
+          <section><h2>Local candidates</h2><div class="scroll"><table id="localCandidates"></table></div></section>
+          <section><h2>Remote candidates</h2><div class="scroll"><table id="remoteCandidates"></table></div></section>
+          <section><h2>ICE servers</h2><p id="servers"></p><button id="testServers" type="button">Test these servers</button></section>
+        </div>
+        <div role="tabpanel" id="panel-log" class="off"><div class="scroll tall"><table id="log"></table></div></div>
+        <div role="tabpanel" id="panel-raw" class="off"><pre id="raw"></pre></div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="item" aria-labelledby="itemName">
+    <div class="window">
+      <div class="window-head">
+        <span data-part="icon"></span>
+        <div><h2 id="itemName" data-part="name"></h2><p data-part="kind"></p></div>
+        <div class="switch" role="group" aria-label="View"><button type="button" data-mode="graphs">Graphs</button><button type="button" data-mode="table">Table</button></div>
+        <form method="dialog"><button>Close</button></form>
+      </div>
+      <div class="window-body">
+        <div class="figures" data-part="figures"></div>
+        <dl class="facts" data-part="facts"></dl>
+        <div class="range" data-part="range"></div>
+        <div data-part="view"></div>
+      </div>
     </div>
-  </main>
+  </dialog>
 
   <dialog id="pushDialog" aria-labelledby="pushTitle">
     <form method="dialog">
@@ -67,7 +121,7 @@
       <p class="hint" id="pushHint"></p>
       <label>Extra headers, one per line
         <textarea name="headers" rows="2" placeholder="Authorization: Bearer …" spellcheck="false"></textarea></label>
-      <p class="hint">Sent every 10 seconds from any open dashboard until you stop it. Includes bitrates, loss, timings, the site's origin and your browser version; not the IP addresses of the peers. Headers are stored unencrypted in this browser profile.</p>
+      <p class="hint">Sent every 10 seconds from any open dashboard until you stop it. Includes bitrates, loss, timings, data channel names, the site's origin and your browser version; not the IP addresses of the peers. Headers are stored unencrypted in this browser profile.</p>
       <p id="pushError" role="alert"></p>
       <div class="actions">
         <button value="cancel" formnovalidate>Cancel</button>
