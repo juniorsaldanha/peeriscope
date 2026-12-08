@@ -100,7 +100,9 @@ function renderPeerList(peers) {
     try { host = new URL(p.url).host; } catch { /* keep as is */ }
     const level = { connected: 'good', failed: 'critical', disconnected: 'serious', connecting: 'warning', new: 'warning' }[p.state] ?? '';
     node.ariaCurrent = String(p.id === selected);
+    node.title = node.ariaLabel = `${p.number}. ${mask(name || host)}, ${p.state}`;
     node.replaceChildren(
+      el('span', { className: 'mini' }, el('span', { className: `dot ${level}` }), String(p.number)),
       el('b', {}, `${p.number}. ${mask(name || host)}`),
       el('span', {}, el('span', { className: `dot ${level}` }), `${p.state}, opened ${clock(p.createdAt)}`),
       el('span', {}, content || 'no tracks yet'));
@@ -313,6 +315,16 @@ tabs.forEach((t, i) => {
     showTab(next.dataset.tab);
   };
 });
+function collapse(on) {
+  document.querySelector('.layout').classList.toggle('collapsed', on);
+  $('collapse').ariaExpanded = String(!on);
+  $('collapse').title = $('collapse').ariaLabel = on ? 'Expand the connection list' : 'Collapse the connection list';
+}
+$('collapse').onclick = () => {
+  const on = $('collapse').ariaExpanded === 'true';
+  collapse(on);
+  chrome.storage.local.set({ collapsed: on });
+};
 $('mask').onchange = (e) => { chrome.storage.local.set({ mask: e.target.checked }); render(); };
 
 // ---------- record, import, export ----------
@@ -440,7 +452,8 @@ form.onsubmit = async (e) => {
 
 // ---------- start ----------
 
-const saved = await chrome.storage.local.get(['mask', 'push']);
+const saved = await chrome.storage.local.get(['mask', 'push', 'collapsed']);
+collapse(saved.collapsed === true);
 $('mask').checked = saved.mask ?? true;
 if (saved.push?.enabled) setPush(saved.push);
 alerts = await createAlerts($('alertsDialog'), $('alerts'), () => render());
