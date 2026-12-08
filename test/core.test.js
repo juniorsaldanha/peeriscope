@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { derive } from '../extension/core/derive.js';
 import { audioScore, videoScore, diagnose, grade } from '../extension/core/quality.js';
-import { newSession, ingest, takeChunk, mergeChunk, historyChunks, closeFrame, connectionTime, maskIps, parseSession, closeSilent } from '../extension/core/session.js';
+import { newSession, ingest, takeChunk, mergeChunk, historyChunks, closeFrame, connectionTime, forget, maskIps, parseSession, closeSilent } from '../extension/core/session.js';
 import { cleanIdentity, mergeIdentity, describePeer, sdpTags } from '../extension/core/identity.js';
 import { toCsv, toOtlp, toPrometheus, parseHeaders } from '../extension/core/exporters.js';
 import { cleanIce, updateIce, pairStatus, candidateStatus } from '../extension/core/ice.js';
@@ -87,6 +87,22 @@ test('resent events, silent peers and replaced frames', () => {
   assert.equal(s.peers[0].state, 'connected');
   closeSilent(s, Date.now() + 60_000);
   assert.equal(s.peers[0].state, 'closed');
+});
+
+test('removed connections stay away unless they connect again', () => {
+  const s = newSession();
+  const say = (state) => ingest(s, { t: Date.now(), peers: [{ id: 'a', state }, { id: 'b', state: 'connected' }] }, 0);
+  const ids = () => s.peers.map((p) => p.id);
+  say('failed');
+  forget(s, ['0-a']);
+  assert.deepEqual(ids(), ['0-b']);
+  say('closed'); // the page keeps reporting ended connections
+  assert.deepEqual(ids(), ['0-b']);
+  say('connected');
+  assert.deepEqual(ids(), ['0-b', '0-a']);
+  say('closed');
+  forget(s, []);
+  assert.equal(s.peers.length, 2); // back on the list like any other
 });
 
 test('connectionTime spans drops and ends at close', () => {

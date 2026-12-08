@@ -49,20 +49,26 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; pad
 nav { position: sticky; top: 74px; align-self: start; max-height: calc(100vh - 92px); overflow: auto; }
 .nav-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .nav-head h2 { margin: 0; }
+#clean { margin-left: auto; margin-right: 6px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
 #collapse { display: grid; padding: 5px; border-color: transparent; background: none; color: var(--ink-2); }
 #collapse:hover { background: var(--surface); color: var(--ink); }
 #peers .mini { display: none; color: var(--ink); font-weight: 600; }
 /* Collapsed: one dot and number per connection, so switching still works */
 .layout.collapsed { grid-template-columns: 52px minmax(0, 1fr); }
 .collapsed .nav-head { justify-content: center; }
-.collapsed .nav-head h2, .collapsed .options, .collapsed #peers button > :not(.mini) { display: none; }
+.collapsed .nav-head h2, .collapsed #clean, .collapsed .options, .collapsed #peers button > :not(.mini) { display: none; }
 .collapsed #collapse svg { transform: rotate(180deg); }
 .collapsed #peers button { padding: 8px 4px; text-align: center; }
 .collapsed #peers .mini { display: block; }
 #peers { display: grid; gap: 2px; }
-#peers button { display: grid; gap: 1px; text-align: left; border: 0; background: none; padding: 8px 12px; min-width: 0; }
-#peers button:hover { background: var(--surface); }
-#peers button[aria-current=true] { background: var(--select); }
+.peer { display: flex; border-radius: 6px; min-width: 0; }
+#peers button { flex: 1; display: grid; gap: 1px; text-align: left; border: 0; background: none; padding: 8px 12px; min-width: 0; }
+.peer:hover { background: var(--surface); }
+.peer:has([aria-current=true]) { background: var(--select); }
+#peers .bin { flex: none; align-content: center; padding: 8px; color: var(--ink-2); }
+#peers .bin:hover { color: var(--error); }
+.collapsed #peers .bin { display: none; }
+.bin .icon { width: 16px; height: 16px; }
 #peers button > *, .lane > * { pointer-events: none; } /* contents are redrawn every second; the button itself takes the click */
 #peers b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #peers button > span { color: var(--ink-2); font-size: 12px; }

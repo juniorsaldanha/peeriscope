@@ -14,6 +14,7 @@ export const newSession = (page = {}) => ({
   format: FORMAT, version: VERSION, startedAt: Date.now(),
   page: { url: String(page.url ?? ''), title: String(page.title ?? '') },
   userAgent: globalThis.navigator?.userAgent ?? '', peers: [], captures: [],
+  removed: new Set(), // ids the user took off the list; the page keeps reporting them
 });
 
 const text = (v, n = 100_000) => String(v ?? '').slice(0, n);
@@ -30,6 +31,8 @@ export function ingest(session, msg, frameId) {
     const id = `${frameId}-${text(p.id, 60)}`;
     let peer = session.peers.find((x) => x.id === id);
     if (!peer) {
+      if (session.removed.has(id) && p.state !== 'connected') continue;
+      session.removed.delete(id); // it came back to life, for example after an ICE restart
       peer = { id, url: text(msg.page?.url, 2000), createdAt: Number(p.createdAt) || Date.now(), config: p.config ?? {}, identity: cleanIdentity(), ice: cleanIce(), state: 'new', events: [], samples: [], lastStats: null };
       session.peers.push(peer);
     }
@@ -52,6 +55,12 @@ export function ingest(session, msg, frameId) {
     peer.samples.splice(0, Math.max(0, peer.samples.length - LIVE_SAMPLES));
     peer.events.splice(0, Math.max(0, peer.events.length - MAX_EVENTS));
   }
+}
+
+/** Takes connections off the list for good, unless one of them connects again. */
+export function forget(session, ids) {
+  for (const id of ids) session.removed.add(id);
+  session.peers = session.peers.filter((p) => !session.removed.has(p.id));
 }
 
 /** Frames that navigate away or are removed never say goodbye; silence means closed. */

@@ -1,4 +1,4 @@
-import { newSession, masked, maskIps, closeSilent, connectionTime } from '../core/session.js';
+import { newSession, masked, maskIps, closeSilent, connectionTime, forget } from '../core/session.js';
 import { describePeer, trackName, tagText, sdpTags } from '../core/identity.js';
 import { diagnose, grade, summarize } from '../core/quality.js';
 import { toCsv, toOtlp, toPrometheus, targets, parseHeaders } from '../core/exporters.js';
@@ -93,14 +93,33 @@ function renderStatus() {
   $('live').hidden = !viewed || (tabGone && !live.peers.length);
 }
 
+const ended = (p) => ['closed', 'failed'].includes(p.state);
+function remove(ids) {
+  forget(live, ids);
+  chrome.runtime.sendMessage({ type: 'remove', tabId, ids }).catch(console.error);
+  render();
+}
+$('clean').onclick = () => { remove(live.peers.filter(ended).map((p) => p.id)); $('collapse').focus(); };
+function removeOne(id) {
+  const i = live.peers.findIndex((p) => p.id === id);
+  remove([id]);
+  ($('peers').children[Math.min(i, live.peers.length - 1)]?.firstChild ?? $('collapse')).focus(); // the bin that had it is gone
+}
+
 function renderPeerList(peers) {
-  sync($('peers'), peers.map((p, i) => ({ ...p, key: p.id, number: i + 1 })), (p) => el('button', { type: 'button', onclick: () => { selected = p.id; pinned = true; render(); } }), (node, p) => {
+  $('clean').hidden = Boolean(viewed) || !peers.some(ended);
+  sync($('peers'), peers.map((p, i) => ({ ...p, key: p.id, number: i + 1 })), (p) => el('div', { className: 'peer' },
+    el('button', { type: 'button', onclick: () => { selected = p.id; pinned = true; render(); } }),
+    el('button', { type: 'button', className: 'bin', title: 'Remove from the list', onclick: () => removeOne(p.id) }, icon('trash'))), (row, p) => {
+    const [node, bin] = row.children;
     const { name, content } = describePeer(p);
     let host = p.url;
     try { host = new URL(p.url).host; } catch { /* keep as is */ }
     const level = { connected: 'good', failed: 'critical', disconnected: 'serious', connecting: 'warning', new: 'warning' }[p.state] ?? '';
     node.ariaCurrent = String(p.id === selected);
     node.title = node.ariaLabel = `${p.number}. ${mask(name || host)}, ${p.state}`;
+    bin.ariaLabel = `Remove ${node.title}`;
+    bin.hidden = Boolean(viewed) || ['connecting', 'connected', 'disconnected'].includes(p.state); // in use
     node.replaceChildren(
       el('span', { className: 'mini' }, el('span', { className: `dot ${level}` }), String(p.number)),
       el('b', {}, `${p.number}. ${mask(name || host)}`),
@@ -363,7 +382,7 @@ $('file').onchange = async (e) => {
 };
 
 const formats = {
-  json: ['json', 'application/json', (s) => JSON.stringify(s)],
+  json: ['json', 'application/json', ({ removed, ...s }) => JSON.stringify(s)],
   csv: ['csv', 'text/csv', toCsv],
   prom: ['om.txt', 'text/plain', (s) => toPrometheus(s, { timestamps: true })],
   otlp: ['otlp.json', 'application/json', (s) => JSON.stringify(toOtlp(s))],

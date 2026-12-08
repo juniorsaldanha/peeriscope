@@ -28,6 +28,7 @@ export function sync(container, items, create, update) {
 const ICONS = {
   audio: 'M8 2a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0V4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5',
   video: 'M2 4.5h8v7H2zM10 7l4-2.2v6.4L10 9',
+  trash: 'M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4',
   data: 'M2 5.5h11M10 2.5l3 3-3 3M14 10.5H3M6 7.5l-3 3 3 3',
 };
 export function icon(type) {

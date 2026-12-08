@@ -1,5 +1,5 @@
 // Collects data for every tab where Peeriscope was opened, focused or not. Owns recordings, the dashboard window of each tab, and the icon badge.
-import { newSession, ingest, takeChunk, historyChunks, closeFrame, closeSilent } from './core/session.js';
+import { newSession, ingest, takeChunk, historyChunks, closeFrame, closeSilent, forget } from './core/session.js';
 import { mergeCaptures } from './core/capture.js';
 import { activeAlerts, cleanAlerts } from './core/alerts.js';
 import * as recordings from './recordings.js';
@@ -16,7 +16,12 @@ const newRecording = (id, from) => ({ id, from, cursor: newSession(), wasConnect
 let ready = false;
 // The worker can restart mid-recording; storage.session remembers what was running.
 const restored = chrome.storage.session.get().then((all) => {
-  for (const key of Object.keys(all)) if (key.startsWith('watch:') && !live.has(Number(key.slice(6)))) live.set(Number(key.slice(6)), newSession());
+  for (const [key, removed] of Object.entries(all)) {
+    const tabId = Number(key.slice(6));
+    if (!key.startsWith('watch:') || live.has(tabId)) continue;
+    live.set(tabId, newSession());
+    forget(live.get(tabId), removed);
+  }
   for (const [key, value] of Object.entries(all)) {
     if (!key.startsWith('rec:')) continue;
     const tabId = Number(key.slice(4));
@@ -38,7 +43,7 @@ function badge(tabId) {
 async function watch(tabId) {
   if (!live.has(tabId)) {
     live.set(tabId, newSession());
-    await chrome.storage.session.set({ [`watch:${tabId}`]: true });
+    await chrome.storage.session.set({ [`watch:${tabId}`]: [] });
   }
   // The page remembers if Peeriscope came late: the popup asks first, and the dashboard it opens must get the same answer.
   try {
@@ -52,6 +57,14 @@ async function watch(tabId) {
   const late = found.some((f) => f.result === 'added');
   await chrome.tabs.sendMessage(tabId, { type: 'start', late });
   return { late };
+}
+
+/** Only the live list: a recording in progress keeps everything. Open windows hear the same message and update themselves. */
+async function remove(tabId, ids) {
+  const session = live.get(tabId);
+  if (!session) return;
+  forget(session, ids);
+  await chrome.storage.session.set({ [`watch:${tabId}`]: [...session.removed] });
 }
 
 function store(session, msg, frameId) {
@@ -76,7 +89,7 @@ chrome.runtime.onConnect.addListener(async (port) => {
   const session = live.get(Number(port.name.slice(8)));
   try {
     for (const peers of session ? historyChunks(session) : []) port.postMessage({ peers });
-    port.postMessage({ page: session?.page ?? {}, captures: session?.captures ?? [] });
+    port.postMessage({ page: session?.page ?? {}, captures: session?.captures ?? [], removed: [...session?.removed ?? []] });
   } catch { /* the window was closed meanwhile */ }
 });
 
@@ -214,6 +227,7 @@ const commands = {
   watch: (m) => watch(m.tabId).catch(() => ({ error: 'Reload the page first.' })), // still watched: collection starts with the reload
   record: (m) => start(m.tabId),
   stop: (m) => finish(m.tabId, 'user'),
+  remove: (m) => remove(m.tabId, m.ids),
   open: (m) => openDashboard(m.tabId, m.recording),
 };
 

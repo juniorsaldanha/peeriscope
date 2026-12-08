@@ -1,6 +1,6 @@
 // Fills a session with what the background worker has collected for a tab, then keeps it up to date.
 import { mergeCaptures } from '../core/capture.js';
-import { closeFrame, ingest, mergeChunk } from '../core/session.js';
+import { closeFrame, forget, ingest, mergeChunk } from '../core/session.js';
 
 /** onReach tells how well the page can be seen: { error } not at all, { late: true } only new connections, {} fully. */
 export async function follow(tabId, session, onData, onReach = () => {}) {
@@ -10,6 +10,7 @@ export async function follow(tabId, session, onData, onReach = () => {}) {
     try { ingest(session, msg, frameId); } catch (err) { console.error('Ignored malformed stats', err); }
   };
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg?.type === 'remove' && msg.tabId === tabId && sender.url?.startsWith(chrome.runtime.getURL(''))) { forget(session, msg.ids); onData(); return; }
     if (sender.tab?.id !== tabId || (msg?.type !== 'peers' && msg?.type !== 'hello')) return;
     reply({ watching: true });
     if (msg.type === 'hello') {
@@ -28,6 +29,7 @@ export async function follow(tabId, session, onData, onReach = () => {}) {
     port.onMessage.addListener((m) => {
       if (m.peers) { mergeChunk(session, m.peers); return; }
       if (m.page?.url) session.page = m.page;
+      forget(session, m.removed ?? []); // a worker from before an update does not send it
       session.captures = mergeCaptures(m.captures, session.captures);
       port.disconnect();
       resolve();
