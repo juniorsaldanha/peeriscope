@@ -7,6 +7,12 @@ import { cleanIdentity, mergeIdentity, describePeer, sdpTags } from '../extensio
 import { toCsv, toOtlp, toPrometheus, parseHeaders } from '../extension/core/exporters.js';
 import { cleanIce, updateIce, pairStatus, candidateStatus } from '../extension/core/ice.js';
 import { parseServer, commonPorts, classifyNat, isPrivateV4 } from '../extension/core/servers.js';
+import { activeAlerts, cleanAlerts, episodes } from '../extension/core/alerts.js';
+import { align, compareMetrics, overlap } from '../extension/core/compare.js';
+import { explainCapture } from '../extension/core/capture.js';
+import { readFile } from '../extension/core/internals.js';
+import { markers } from '../extension/core/markers.js';
+import { compareSdp, diffLines } from '../extension/core/sdp.js';
 import { inRange } from '../extension/core/range.js';
 import { listItems, rowsOf } from '../extension/core/items.js';
 import { parseFilter, sortRows } from '../extension/ui/table.js';
@@ -110,7 +116,7 @@ test('data channels are measured and exported', () => {
   assert.equal(s.peers[0].samples[0].channels[0].outMessagesPerSec, 5);
   assert.match(toPrometheus(s), /webrtc_data_channel_buffered_bytes\{.*channel="chat",channel_id="1"\} 7/);
   assert.match(toCsv(s), /chat/);
-  assert.deepEqual(parseSession(JSON.stringify(s)).peers[0].samples[0].channels, s.peers[0].samples[0].channels);
+  assert.deepEqual(parseSession(JSON.parse(JSON.stringify(s))).peers[0].samples[0].channels, s.peers[0].samples[0].channels);
 });
 
 test('items list streams, channels and tracks without data, and keep ended ones', () => {
@@ -212,14 +218,13 @@ test('live view is bounded, a recording rebuilt from chunks is not', () => {
 
 test('export and import round-trip; bad files are rejected', () => {
   const s = session();
-  const back = parseSession(JSON.stringify(s));
+  const back = parseSession(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(back.peers[0].samples, s.peers[0].samples);
   assert.deepEqual(back.peers[0].events, s.peers[0].events);
-  assert.throws(() => parseSession('{'), /not valid JSON/);
-  assert.throws(() => parseSession('{}'), /not a Peeriscope/);
-  assert.throws(() => parseSession('{"format":"peeriscope","version":9}'), /version 9/);
+  assert.throws(() => parseSession({}), /not a Peeriscope/);
+  assert.throws(() => parseSession({ format: 'peeriscope', version: 9 }), /version 9/);
   s.peers[0].samples[0].rttMs = '<b>';
-  assert.equal(parseSession(JSON.stringify(s)).peers[0].samples[0].rttMs, null);
+  assert.equal(parseSession(JSON.parse(JSON.stringify(s))).peers[0].samples[0].rttMs, null);
 });
 
 test('maskIps hides addresses but not fingerprints', () => {
@@ -255,4 +260,89 @@ test('downsample keeps spikes', () => {
   const samples = Array.from({ length: 4000 }, (_, i) => ({ t: i, v: i === 1234 ? 99 : 1 }));
   const out = downsample(samples, ['v'], Math.max);
   assert.ok(out.length <= 400 && out.some((p) => p.v === 99));
+});
+
+const sdp = (frag, direction, codecs = '96 97') => `v=0\r\no=- 1 ${frag.length} IN IP4 127.0.0.1\r\nm=video 9 UDP/TLS/RTP/SAVPF ${codecs}\r\na=mid:0\r\na=ice-ufrag:${frag}\r\na=ice-pwd:SECRETPWD\r\na=${direction}\r\na=rtpmap:96 VP8/90000\r\na=rtpmap:97 H264/90000\r\n`;
+
+test('SDP changes in plain words, and a line diff', () => {
+  const { summary, sections } = compareSdp(sdp('aa', 'sendrecv'), sdp('bb', 'recvonly', '97 96'));
+  assert.deepEqual(summary, ['ICE restart: the ICE credentials changed.', 'video, mid 0: direction changed from sendrecv to recvonly.', 'video, mid 0: preferred codec changed from VP8 to H264.']);
+  assert.equal(sections.length, 1);
+  assert.deepEqual(compareSdp(sdp('aa', 'sendrecv'), sdp('aa', 'sendrecv')), { summary: [], sections: [] });
+  assert.doesNotMatch(compareSdp(sdp('aa', 'sendrecv'), sdp('bb', 'sendrecv'), false).summary.join(), /restart/);
+  assert.deepEqual(diffLines(['a', 'b', 'c', 'd'], ['a', 'x', 'c', 'd', 'e']).map((l) => l.join('')), [' a', '-b', '+x', ' c', ' d', '+e']);
+});
+
+test('alerts need the problem to last, and fire while it does', () => {
+  const alerts = cleanAlerts({ enabled: true, rules: { loss: { value: 5, seconds: 3 } } });
+  const samples = [0, 9, 9, 0, 9, 9, 9, 9, 9].map((inLossPct, i) => ({ t: i * 1000, inLossPct, streams: [] }));
+  assert.deepEqual(episodes(samples, alerts).map((e) => [e.key, e.t, e.end]), [['loss', 4000, 8000]]);
+  const peer = { state: 'connected', samples, events: [] };
+  assert.equal(activeAlerts(peer, alerts, 8500)[0].label, 'Packet loss above 5% for 3 s');
+  assert.equal(activeAlerts(peer, alerts, 20_000).length, 0);
+  assert.equal(activeAlerts(peer, cleanAlerts(), 8500).length, 0);
+  const lost = { state: 'failed', samples: [], events: [['connected', 1000], ['disconnected', 5000], ['failed', 9000]].map(([data, t]) => ({ type: 'connectionstatechange', data, t })) };
+  assert.equal(activeAlerts(lost, alerts, 7000).length, 0);
+  assert.equal(activeAlerts(lost, alerts, 8000)[0].key, 'lost');
+});
+
+test('markers for restarts, mute, codec and path changes', () => {
+  const peer = session(4).peers[0];
+  const say = (t, type, data) => peer.events.push({ seq: t, t, type, data });
+  say(10, 'setLocalDescription', `offer\n${sdp('aa', 'sendrecv')}`); say(20, 'setRemoteDescription', `answer\n${sdp('cc', 'sendrecv')}`);
+  say(7000, 'setLocalDescription', `offer\n${sdp('bb', 'sendrecv')}`); say(7100, 'setRemoteDescription', `answer\n${sdp('dd', 'sendrecv')}`);
+  say(90_000, 'setRemoteDescription', `answer\n${sdp('dd', 'recvonly')}`); say(90_001, 'track state', 'Sending audio: muted by the page');
+  peer.samples.at(-1).streams[0].codec = 'PCMU';
+  peer.samples.at(-1).path = { local: { type: 'host', address: '10.0.0.9', protocol: 'udp' }, remote: null };
+  const labels = markers(peer).map((m) => (m.detail ? `${m.label}: ${m.detail}` : m.label));
+  assert.equal(labels.filter((l) => l === 'ICE restart').length, 1);
+  assert.equal(labels.filter((l) => l === 'Renegotiated').length, 1);
+  for (const part of ['codec opus to PCMU', 'Network path changed: now host 10.0.0.9', 'muted by the page']) assert.ok(labels.some((l) => l.includes(part)), part);
+});
+
+test('comparison lines up two connections and judges the difference', () => {
+  const make = (from, rttMs) => Array.from({ length: 10 }, (_, i) => ({ t: from + i * 1003, rttMs, score: 4 }));
+  const [a, b] = [make(1_000_000, 100), make(5_000_000, 50)];
+  assert.equal(overlap(a, b), false);
+  const rows = align(a, b, false);
+  assert.equal(rows.length, 5);
+  assert.ok(rows.every((r) => r['rttMs A'] === 100 && r['rttMs B'] === 50));
+  assert.ok(align(a, b, true).every((r) => r['rttMs A'] === null || r['rttMs B'] === null));
+  const by = Object.fromEntries(compareMetrics(a, b).map((m) => [m.key, m.verdict]));
+  assert.deepEqual([by.rttMs, by.score, by.inKbps], ['better', 'about the same', '']);
+});
+
+test('imports a webrtc-internals dump, zipped or not', async () => {
+  const at = (s) => new Date(1.7e12 + s * 1000).toISOString();
+  const stat = (statsType, start, values) => ({ statsType, startTime: at(start), endTime: at(9), values: JSON.stringify(values) });
+  const ticks = [0, 1, 2, 3].map((s) => 1.7e12 + s * 1000 + 0.5);
+  const dump = { UserAgent: 'Chrome', getUserMedia: [{ pid: 1, rid: 1, request_id: 0, timestamp: 1.7e12, video: '{"deviceId":"abc"}' }, { pid: 1, rid: 1, request_id: 0, timestamp: 1.7e12 + 500, error: 'OverConstrainedError' }],
+    PeerConnections: { '1-1': { url: 'https://x.example/room?token=SECRETQ', rtcConfiguration: '{"iceServers":[{"urls":["turn:t"],"credential":"SECRETC"}]}',
+      updateLog: [{ type: 'setLocalDescription', value: '', timestamp: 1.7e12 }, { type: 'setLocalDescriptionOnSuccess', value: JSON.stringify({ type: 'offer', sdp: sdp('aa', 'sendrecv') }), timestamp: 1.7e12 + 1 }, { type: 'onconnectionstatechange', value: '"connected"', timestamp: 1.7e12 + 2 }],
+      stats: { 'P-timestamp': stat('peer-connection', 0, ticks), 'OT-1-timestamp': stat('outbound-rtp', 0, ticks), 'OT-1-kind': stat('outbound-rtp', 0, Array(4).fill('video')), 'OT-1-bytesSent': stat('outbound-rtp', 0, [0, 125000, 250000, 375000]), 'OT-1-[bytesSent_in_bits/s]': stat('outbound-rtp', 0, [1]),
+        'RI-localId': stat('remote-inbound-rtp', 1.4, ['OT-1', 'OT-1']), 'RI-fractionLost': stat('remote-inbound-rtp', 1.4, [0.25, 0.5]) } } } };
+  const text = JSON.stringify(dump);
+  const zipped = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  for (const file of [new Blob([text]), zipped]) {
+    const s = await readFile(file);
+    const [peer] = s.peers;
+    assert.equal(peer.state, 'connected');
+    assert.deepEqual(peer.samples.map((x) => [Math.round(x.outKbps), x.outLossPct]), [[1000, null], [1000, 25], [1000, 50]]);
+    assert.equal(s.page.url, 'https://x.example/room');
+    assert.doesNotMatch(JSON.stringify(s), /SECRET|"abc"/);
+    assert.equal(explainCapture(s.captures[0]).title, 'No device can do what was asked');
+  }
+  await assert.rejects(readFile(new Blob(['{'])), /not valid JSON/);
+  await assert.rejects(readFile(new Blob(['{"PeerConnections":{}}'])), /no connections/);
+  await assert.rejects(readFile(new Blob(['{}'])), /not a Peeriscope/);
+});
+
+test('capture requests are merged and survive export', () => {
+  const s = session(2);
+  const ask = (c) => ingest(s, { captures: [{ id: 'x', t: 5, what: 'camera', ...c }] }, 3);
+  ask({ state: 'waiting' }); ask({ state: 'failed', error: 'NotAllowedError' });
+  assert.deepEqual(s.captures.map((c) => [c.id, c.state]), [['3-x', 'failed']]);
+  assert.equal(parseSession(JSON.parse(JSON.stringify(s))).captures[0].error, 'NotAllowedError');
+  ask({ id: 'y', state: 'waiting' }); closeFrame(s, 3);
+  assert.equal(s.captures[1].state, 'abandoned');
 });

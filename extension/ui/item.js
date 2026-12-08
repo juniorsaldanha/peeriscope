@@ -79,7 +79,7 @@ export function createItemWindow(dialog, mask) {
     return views.get(kind);
   }
 
-  function render(peer, average, period) {
+  function render(peer, average, period, happened) {
     const item = peer && listItems(peer).find((i) => i.key === shown.key);
     if (!item) return dialog.close();
     const kind = item.type === 'data' ? 'data' : `${item.type} ${item.dir}`;
@@ -110,7 +110,7 @@ export function createItemWindow(dialog, mask) {
     const view = viewFor(kind);
     const content = mode === 'graphs' ? view.graphs : view.table.node;
     if ($('view').firstElementChild !== content) $('view').replaceChildren(content);
-    if (mode === 'graphs') view.charts.forEach((c) => c.update(rows));
+    if (mode === 'graphs') view.charts.forEach((c) => c.update(rows, happened(peer)));
     else view.table.update(rows);
     dialog.querySelectorAll('[data-mode]').forEach((b) => { b.ariaPressed = String(b.dataset.mode === mode); });
   }
@@ -123,9 +123,9 @@ export function createItemWindow(dialog, mask) {
   return {
     open(peerId, key) { shown = { peerId, key }; dialog.showModal(); refresh(); },
     close() { if (dialog.open) dialog.close(); },
-    /** Called on every refresh. `average`: show averages, for finished recordings. `period`: cuts samples to the chosen period. */
-    update(peers, average, period) {
-      refresh = () => { if (shown) render(peers.find((p) => p.id === shown.peerId), average, period); };
+    /** Called on every refresh. `average`: show averages, for finished recordings. `period`: cuts samples to the chosen period. `happened`: gives the marks for graphs. */
+    update(peers, average, period, happened) {
+      refresh = () => { if (shown) render(peers.find((p) => p.id === shown.peerId), average, period, happened); };
       refresh();
     },
   };

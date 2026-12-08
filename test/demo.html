@@ -4,6 +4,7 @@
 <h1>Loopback call</h1>
 <p>Two peer connections in one page, with a generated video and tone. No camera needed.</p>
 <button id="startCall">Start</button> <button id="stopCall">Stop</button>
+<button id="mute">Mute or unmute</button> <button id="restart">Restart ICE, pause audio</button> <button id="camera">Ask for a camera that does not exist</button>
 <video id="v" data-participant="Alice's camera" autoplay muted playsinline width="480"></video>
 <script>
 let a, b, draw, talk;
@@ -28,8 +29,14 @@ startCall.onclick = async () => {
   b.ontrack = (e) => { v.srcObject = e.streams[0]; };
   const stream = new MediaStream([...canvas.captureStream(30).getTracks(), ...out.stream.getTracks()]);
   stream.getTracks().forEach((t) => a.addTrack(t, stream));
+  await negotiate();
+};
+async function negotiate() {
   await a.setLocalDescription(); await b.setRemoteDescription(a.localDescription);
   await b.setLocalDescription(); await a.setRemoteDescription(b.localDescription);
-};
+}
+mute.onclick = () => a.getSenders().forEach((s) => { if (s.track) s.track.enabled = !s.track.enabled; });
+restart.onclick = () => { a.getTransceivers().find((t) => t.sender.track.kind === 'audio').direction = 'inactive'; a.restartIce(); return negotiate(); };
+camera.onclick = () => navigator.mediaDevices.getUserMedia({ video: { width: { exact: 99999 }, deviceId: 'DEVICESECRET' } }).catch((e) => console.log(e.name));
 stopCall.onclick = () => { clearInterval(draw); clearInterval(talk); a?.close(); b?.close(); };
 </script>

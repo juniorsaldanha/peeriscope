@@ -14,6 +14,7 @@
   let polling = false;
   let lastPoll = 0;
   let saidEmpty = false;
+  const captures = []; // requests for camera, microphone and screen
 
   const quietly = (fn) => { try { return fn(); } catch { /* never break the page */ } };
   const send = (msg) => document.dispatchEvent(new CustomEvent('peeriscope:up', { detail: JSON.stringify(msg) }));
@@ -32,7 +33,7 @@
   }
 
   function track(pc, config) {
-    const rec = { pc, id: `${docId}-${records.size + 1}-${Date.now().toString(36)}`, createdAt: Date.now(), config: cleanConfig(config), events: [], seq: 0, sent: 0, channels: new Map(), channelSeq: 0, identitySent: '' };
+    const rec = { pc, id: `${docId}-${records.size + 1}-${Date.now().toString(36)}`, createdAt: Date.now(), config: cleanConfig(config), events: [], seq: 0, sent: 0, channels: new Map(), channelSeq: 0, identitySent: '', trackStates: new Map() };
     records.set(rec.id, rec);
     byPc.set(pc, rec);
     const on = (event, describe) => pc.addEventListener(event, (e) => quietly(() => log(rec, event, describe(e))));
@@ -145,10 +146,55 @@
   window.RTCPeerConnection = Observed;
   if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = Observed;
 
+  // ---------- camera, microphone and screen ----------
+
+  const settings = (t) => { const s = t.getSettings?.() ?? {}; return [s.width && `${s.width}×${s.height}`, s.frameRate && `${Math.round(s.frameRate)} fps`, s.sampleRate && `${s.sampleRate} Hz`, s.displaySurface].filter(Boolean).join(', '); };
+  function watchCapture(name, what) {
+    const proto = window.MediaDevices?.prototype;
+    if (!proto?.[name]) return;
+    proto[name] = new Proxy(proto[name], {
+      apply(target, self, args) {
+        const started = Date.now();
+        const entry = { id: `${docId}-${started.toString(36)}-${Math.random().toString(36).slice(2, 6)}`, t: started, state: 'waiting', tracks: [], changed: true };
+        quietly(() => {
+          entry.what = what(args[0]);
+          // Device IDs identify the user's hardware; that one was asked for is enough.
+          entry.constraints = JSON.stringify(args[0] ?? {}, (k, v) => (/^(device|group)Id$/.test(k) ? '[set]' : v));
+        });
+        captures.push(entry);
+        if (captures.length > 100) captures.shift();
+        const update = (change) => quietly(() => Object.assign(entry, change(), { changed: true }));
+        return Reflect.apply(target, self, args).then((stream) => {
+          update(() => ({ state: 'ok', ms: Date.now() - started, tracks: stream.getTracks().map((t) => ({ kind: t.kind, label: t.label, settings: settings(t), ended: false })) }));
+          // "ended" only fires when the device or the user stops it, not when the page calls stop().
+          quietly(() => stream.getTracks().forEach((t, i) => t.addEventListener('ended', () => update(() => { entry.tracks[i].ended = true; return { state: 'ended' }; }))));
+          return stream;
+        }, (err) => {
+          update(() => ({ state: 'failed', ms: Date.now() - started, error: err?.name, message: err?.message, constraint: err?.constraint }));
+          throw err;
+        });
+      },
+    });
+  }
+  quietly(() => watchCapture('getUserMedia', (c) => [c?.video && 'camera', c?.audio && 'microphone'].filter(Boolean).join(' and ') || 'nothing'));
+  quietly(() => watchCapture('getDisplayMedia', () => 'screen'));
+
+  /** Mute, unmute and end of tracks. There is no event for track.enabled, so states are compared at every poll. */
+  function logTrackStates(rec, tracks) {
+    for (const t of tracks) {
+      const before = rec.trackStates.get(t.key);
+      rec.trackStates.set(t.key, t.state);
+      if (!before || before === t.state) continue;
+      const words = { live: 'on again', disabled: 'muted by the page', muted: t.dir === 'in' ? 'no media arriving' : 'muted by the system', ended: 'ended' };
+      log(rec, 'track state', `${t.dir === 'in' ? 'Receiving' : 'Sending'} ${t.kind}: ${words[t.state]}`);
+    }
+  }
+
   async function poll() {
     // Two clocks call this: the page's own and, because hidden pages are slowed down, the extension's.
     if (polling || Date.now() - lastPoll < POLL_MS * 0.9) return;
-    if (!records.size && saidEmpty) return; // nothing to report, and the extension knows
+    const changed = captures.filter((c) => c.changed);
+    if (!records.size && !changed.length && saidEmpty) return; // nothing to report, and the extension knows
     saidEmpty = !records.size;
     polling = true;
     lastPoll = Date.now();
@@ -163,6 +209,7 @@
         quietly(() => {
           if (!rec.pc) return;
           const found = identity(rec);
+          logTrackStates(rec, found.tracks);
           const json = JSON.stringify(found);
           if (json !== rec.identitySent) { names = found; rec.identitySent = json; } // it rarely changes, so send it only then
           const buffered = new Map([...rec.channels.values()].map((c) => [c.id, c.bufferedAmount]));
@@ -175,7 +222,8 @@
           state: pc ? (pc.connectionState ?? pc.iceConnectionState) : 'closed',
         };
       }));
-      send({ type: 'peers', t: Date.now(), peers });
+      const list = changed.map((c) => { c.changed = false; const { changed: _, ...rest } = c; return rest; });
+      send({ type: 'peers', t: Date.now(), peers, captures: list.length ? list : undefined });
     } catch { /* next tick retries */ } finally { polling = false; }
   }
 
@@ -188,6 +236,7 @@
     lastPoll = 0;
     saidEmpty = false;
     records.forEach((r) => { r.sent = 0; r.identitySent = ''; });
+    captures.forEach((c) => { c.changed = true; });
     timer = setInterval(poll, POLL_MS);
     poll();
   }));

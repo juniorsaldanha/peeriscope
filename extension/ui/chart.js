@@ -8,7 +8,7 @@ const MAX_POINTS = 400;
 let hover = null;
 const crosshairs = [];
 export const clearHover = () => setHover(null);
-function setHover(t) { hover = t; crosshairs.forEach((show) => show()); }
+export function setHover(t) { hover = t; crosshairs.forEach((show) => show()); }
 
 function niceMax(v) {
   if (!(v > 0)) return 1;
@@ -33,14 +33,14 @@ export function downsample(samples, keys, worst, limit = MAX_POINTS) {
 }
 
 /** series: [{ key, label, color }] (color is a CSS variable name) */
-export function createChart({ title, unit, series, digits = 0, worst = Math.max, max }) {
+export function createChart({ title, unit, series, digits = 0, worst = Math.max, max, time = clock }) {
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0 });
   const tip = el('div', { className: 'tip', hidden: true });
   const key = (s) => { const k = el('span', { className: 'key' }); k.style.background = `var(${s.color})`; return k; };
   const legend = series.length > 1 ? el('span', { className: 'legend' }, ...series.map((s) => el('span', {}, key(s), s.label))) : null;
   const node = el('figure', {}, el('figcaption', {}, el('span', {}, unit ? `${title} (${unit})` : title), legend), root, tip);
 
-  let points = []; let x = () => L;
+  let points = []; let marks = []; let x = () => L;
 
   function showHover() {
     root.querySelector('.cross')?.remove();
@@ -48,7 +48,10 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
     tip.hidden = !p;
     if (!p) return;
     root.append(svg('line', { class: 'cross', x1: x(p.t), x2: x(p.t), y1: T, y2: H - B }));
-    tip.replaceChildren(clock(p.t), ...series.map((s) => el('div', {}, key(s), el('b', {}, p[s.key] === null ? 'no data' : `${p[s.key].toFixed(digits)} ${unit}`), ` ${s.label}`)));
+    // Marks are thin, so any within a few pixels counts.
+    const reach = Math.max(1000, (points.at(-1).t - points[0].t) * 0.012);
+    const near = marks.filter((m) => Math.abs(m.t - hover) <= reach).slice(0, 4);
+    tip.replaceChildren(time(p.t), ...near.map((m) => el('div', {}, el('span', { className: `dot ${m.level}` }), el('b', {}, m.label))), ...series.map((s) => el('div', {}, key(s), el('b', {}, p[s.key] === null ? 'no data' : `${p[s.key].toFixed(digits)} ${unit}`), ` ${s.label}`)));
     // Beside the crosshair, on the side with more room, and never outside the chart.
     const at = root.getBoundingClientRect().left - node.getBoundingClientRect().left + (x(p.t) / W) * root.getBoundingClientRect().width;
     const wanted = x(p.t) / W < 0.5 ? at + 10 : at - tip.offsetWidth - 10;
@@ -74,13 +77,16 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
     setHover(points[Math.min(points.length - 1, Math.max(0, i + step))].t);
   });
 
-  function update(samples) {
+  /** happened: [{ t, label, level }], drawn as vertical lines */
+  function update(samples, happened = []) {
     points = downsample(samples, series.map((s) => s.key), worst);
     const top = max ?? niceMax(points.reduce((m, p) => Math.max(m, ...series.map((s) => p[s.key] ?? 0)), 0));
     const t0 = points[0]?.t ?? 0; const t1 = points.at(-1)?.t ?? 1;
     x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
     const y = (v) => H - B - (Math.min(v, top) / top) * (H - T - B);
+    marks = happened.filter((m) => m.t >= t0 && m.t <= t1);
     root.replaceChildren();
+    for (const m of marks) root.append(svg('line', { class: 'mark', x1: x(m.t), x2: x(m.t), y1: T, y2: H - B }), svg('circle', { class: `mark ${m.level}`, cx: x(m.t), cy: T, r: 4 }));
     for (const f of [0, 0.5, 1]) {
       const v = top * f;
       root.append(
@@ -89,7 +95,7 @@ export function createChart({ title, unit, series, digits = 0, worst = Math.max,
       );
     }
     if (points.length > 1) {
-      root.append(svg('text', { x: L, y: H - 5 }, clock(t0)), svg('text', { x: W - R, y: H - 5, 'text-anchor': 'end' }, clock(t1)));
+      root.append(svg('text', { x: L, y: H - 5 }, time(t0)), svg('text', { x: W - R, y: H - 5, 'text-anchor': 'end' }, time(t1)));
     }
     const latest = [];
     for (const s of series) {

@@ -1,5 +1,7 @@
 // Collects data for every tab where Peeriscope was opened, focused or not. Owns recordings, the dashboard window of each tab, and the icon badge.
 import { newSession, ingest, takeChunk, historyChunks, closeFrame, closeSilent } from './core/session.js';
+import { mergeCaptures } from './core/capture.js';
+import { activeAlerts, cleanAlerts } from './core/alerts.js';
 import * as recordings from './recordings.js';
 
 const GRACE_MS = 15_000; // time for the app to reconnect after a connection fails or closes
@@ -52,7 +54,8 @@ function store(session, msg, frameId) {
 setInterval(() => {
   for (const [tabId, session] of live) {
     closeSilent(session);
-    if (session.peers.length) chrome.tabs.sendMessage(tabId, { type: 'poll' }).catch(() => {});
+    checkAlerts(tabId, session);
+    if (session.peers.length || session.captures.length) chrome.tabs.sendMessage(tabId, { type: 'poll' }).catch(() => {});
   }
 }, 1000);
 
@@ -62,9 +65,37 @@ chrome.runtime.onConnect.addListener(async (port) => {
   const session = live.get(Number(port.name.slice(8)));
   try {
     for (const peers of session ? historyChunks(session) : []) port.postMessage({ peers });
-    port.postMessage({ page: session?.page ?? {} });
+    port.postMessage({ page: session?.page ?? {}, captures: session?.captures ?? [] });
   } catch { /* the window was closed meanwhile */ }
 });
+
+// ---------- alerts ----------
+
+let alerts = cleanAlerts();
+chrome.storage.local.get('alerts').then((saved) => { alerts = cleanAlerts(saved.alerts); });
+chrome.storage.local.onChanged.addListener((changes) => { if (changes.alerts) alerts = cleanAlerts(changes.alerts.newValue); });
+const alerted = new Map(); // tabId -> alerts that are on now, so each problem is reported once
+
+function checkAlerts(tabId, session) {
+  const before = alerted.get(tabId) ?? new Set();
+  const now = new Set();
+  for (const [i, peer] of session.peers.entries()) {
+    for (const { key, label } of activeAlerts(peer, alerts)) {
+      const id = `${peer.id} ${key}`;
+      now.add(id);
+      if (!before.has(id)) notify(tabId, label, `${URL.canParse(session.page.url) ? new URL(session.page.url).host : 'This page'}, connection ${i + 1}. Click to open the dashboard.`);
+    }
+  }
+  alerted.set(tabId, now);
+}
+// The permission is optional, so this API may appear only after the user turns alerts on.
+function notify(tabId, title, message) {
+  chrome.notifications?.create(`alert:${tabId}:${crypto.randomUUID()}`, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/128.png'), title, message });
+}
+const onNotification = (id) => { if (id.startsWith('alert:')) { openDashboard(Number(id.split(':')[1])).catch(console.error); chrome.notifications.clear(id); } };
+const listenForClicks = () => chrome.notifications?.onClicked.addListener(onNotification); // adding the same function twice has no effect
+listenForClicks();
+chrome.permissions.onAdded.addListener(listenForClicks);
 
 // ---------- recording ----------
 
@@ -75,7 +106,7 @@ function arm(tabId) {
   if (rec?.wasConnected) rec.timer = setTimeout(() => finish(tabId, 'connection'), rec.stopsAt ? Math.max(0, rec.stopsAt - Date.now()) : SILENCE_MS);
 }
 
-const header = (rec, extra = {}) => ({ id: rec.id, startedAt: rec.from, page: rec.cursor.page, userAgent: rec.cursor.userAgent, ...extra });
+const header = (rec, extra = {}) => ({ id: rec.id, startedAt: rec.from, page: rec.cursor.page, userAgent: rec.cursor.userAgent, captures: rec.cursor.captures, ...extra });
 
 /** The popup and dashboard read the recording's status from here. */
 const publish = (tabId, rec) => chrome.storage.session.set({ [`rec:${tabId}`]: { id: rec.id, from: rec.from, stopsAt: rec.stopsAt } });
@@ -140,13 +171,13 @@ async function finish(tabId, reason) {
   await rec.queue;
   await chrome.storage.session.remove(`rec:${tabId}`);
   badge(tabId);
-  if (!rec.hasPeers) {
+  if (!rec.hasPeers && !rec.cursor.captures.length) {
     await recordings.remove(rec.id);
-    return { error: 'Nothing was recorded: the page had no WebRTC connection.' };
+    return { error: 'Nothing was recorded: the page had no WebRTC connection and did not ask for a camera, microphone or screen.' };
   }
   // A restarted worker may not know the page any more; keep what is stored then.
   const stored = (await recordings.list()).find((r) => r.id === rec.id);
-  await recordings.saveHeader({ ...header(rec), ...(rec.cursor.page.url ? {} : stored), endedAt: Date.now(), reason }).catch(console.error);
+  await recordings.saveHeader({ ...header(rec), ...(rec.cursor.page.url ? {} : stored), captures: mergeCaptures(stored?.captures ?? [], rec.cursor.captures), endedAt: Date.now(), reason }).catch(console.error);
   const reply = await chrome.runtime.sendMessage({ type: 'finished', tabId, id: rec.id }).catch(() => null);
   if (!reply?.shown) await openDashboard(tabId, rec.id);
   return {};
@@ -212,6 +243,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   await restored;
   counts.delete(tabId);
   live.delete(tabId);
+  alerted.delete(tabId);
   await finish(tabId, 'tab');
   await chrome.storage.session.remove([`window:${tabId}`, `watch:${tabId}`]);
 });

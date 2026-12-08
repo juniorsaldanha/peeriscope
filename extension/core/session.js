@@ -1,4 +1,5 @@
 // The session model shared by live view, recordings and imported files.
+import { cleanCaptures, mergeCaptures } from './capture.js';
 import { derive } from './derive.js';
 import { cleanIce, updateIce } from './ice.js';
 import { cleanIdentity, mergeIdentity } from './identity.js';
@@ -12,7 +13,7 @@ const MAX_EVENTS = 2000;
 export const newSession = (page = {}) => ({
   format: FORMAT, version: VERSION, startedAt: Date.now(),
   page: { url: String(page.url ?? ''), title: String(page.title ?? '') },
-  userAgent: globalThis.navigator?.userAgent ?? '', peers: [],
+  userAgent: globalThis.navigator?.userAgent ?? '', peers: [], captures: [],
 });
 
 const text = (v, n = 100_000) => String(v ?? '').slice(0, n);
@@ -24,6 +25,7 @@ function cleanEvents(events) {
 
 /** Adds one message from the page. Old samples are dropped; recordings move them out with takeChunk first. */
 export function ingest(session, msg, frameId) {
+  if (msg.captures) session.captures = mergeCaptures(session.captures, cleanCaptures(msg.captures).map((c) => ({ ...c, id: `${frameId}-${c.id}` })));
   for (const p of Array.isArray(msg.peers) ? msg.peers.slice(0, 200) : []) {
     const id = `${frameId}-${text(p.id, 60)}`;
     let peer = session.peers.find((x) => x.id === id);
@@ -70,6 +72,7 @@ export function connectionTime(peer, now) {
 
 /** A frame loaded a new document, so the connections of the old one are gone. Frame 0 is the whole page. */
 export function closeFrame(session, frameId) {
+  for (const c of session.captures) if (c.state === 'waiting' && (frameId === 0 || c.id.startsWith(`${frameId}-`))) c.state = 'abandoned';
   for (const p of session.peers) if (frameId === 0 || p.id.startsWith(`${frameId}-`)) p.state = 'closed';
 }
 
@@ -115,12 +118,10 @@ export function maskIps(value) {
   return value;
 }
 
-export const masked = (session) => ({ ...session, page: maskIps(session.page), peers: maskIps(session.peers) });
+export const masked = (session) => ({ ...session, page: maskIps(session.page), peers: maskIps(session.peers), captures: maskIps(session.captures) });
 
-/** Parses an exported file. Throws an Error with a message fit for the user. */
-export function parseSession(json) {
-  let s;
-  try { s = JSON.parse(json); } catch { throw new Error('This file is not valid JSON.'); }
+/** Checks the contents of an exported file. Throws an Error with a message fit for the user. */
+export function parseSession(s) {
   if (s?.format !== FORMAT) throw new Error('This is not a Peeriscope recording.');
   if (s.version !== VERSION) throw new Error(`This file uses format version ${s.version}; this Peeriscope reads version ${VERSION}.`);
   if (!Array.isArray(s.peers) || !Number.isFinite(s.startedAt)) throw new Error('The recording is damaged: peers or start time are missing.');
@@ -129,7 +130,7 @@ export function parseSession(json) {
   const numbers = (o, keep) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, keep.includes(k) ? v : Number.isFinite(v) ? v : null]));
   const strings = ['id', 'dir', 'kind', 'codec', 'rid', 'limitedBy', 'implementation', 'mid', 'trackId', 'scalabilityMode'];
   return {
-    ...newSession(s.page), startedAt: s.startedAt, userAgent: text(s.userAgent, 500),
+    ...newSession(s.page), startedAt: s.startedAt, userAgent: text(s.userAgent, 500), captures: cleanCaptures(s.captures),
     peers: s.peers.filter((p) => p && typeof p === 'object').map((p) => ({
       id: text(p.id, 100), url: text(p.url, 2000), createdAt: Number(p.createdAt) || s.startedAt, config: p.config ?? {},
       identity: cleanIdentity(p.identity), ice: cleanIce(p.ice), state: text(p.state, 30), events: cleanEvents(p.events), lastStats: Array.isArray(p.lastStats) ? p.lastStats : null,

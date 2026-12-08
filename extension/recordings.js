@@ -43,7 +43,7 @@ export async function load(id) {
     done(recordings.get(id)), done(store.index('recording').getAll(id)),
   ]));
   if (!header) return null;
-  const session = { ...newSession(header.page), startedAt: header.startedAt, userAgent: header.userAgent };
+  const session = { ...newSession(header.page), startedAt: header.startedAt, userAgent: header.userAgent, captures: header.captures ?? [] };
   chunks.forEach((c) => mergeChunk(session, c.peers));
   return { header, session };
 }

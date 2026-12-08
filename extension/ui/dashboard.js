@@ -1,19 +1,24 @@
-import { newSession, masked, maskIps, parseSession, closeSilent, connectionTime } from '../core/session.js';
+import { newSession, masked, maskIps, closeSilent, connectionTime } from '../core/session.js';
 import { describePeer, trackName, tagText, sdpTags } from '../core/identity.js';
 import { diagnose, grade, summarize } from '../core/quality.js';
 import { toCsv, toOtlp, toPrometheus, targets, parseHeaders } from '../core/exporters.js';
 import * as recordings from '../recordings.js';
+import { readFile } from '../core/internals.js';
+import { markers } from '../core/markers.js';
 import { inRange } from '../core/range.js';
 import { listItems, rowsOf } from '../core/items.js';
-import { createChart, downsample } from './chart.js';
+import { createAlerts } from './alerts.js';
+import { renderCaptures } from './captures.js';
+import { clearHover, createChart, downsample, setHover } from './chart.js';
+import { createCompare } from './compare.js';
 import { createItemWindow } from './item.js';
 import { follow } from './live.js';
 import { createRange } from './range.js';
 import { renderNetwork } from './network.js';
+import { createSdpView } from './sdp.js';
 import { clock, el, icon, sparkline, sync } from './dom.js';
 import { n, bitrate, duration, waiting } from './format.js';
 
-const COFFEE_URL = ''; // e.g. https://buymeacoffee.com/<name>; the button stays hidden while empty
 const PUSH_MS = 10_000;
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +36,10 @@ const current = () => viewed ?? live;
 const mask = (v) => ($('mask').checked ? maskIps(v) : v);
 const range = createRange([$('range'), $('item').querySelector('[data-part=range]')], () => render());
 const itemWindow = createItemWindow($('item'), mask);
+const compare = createCompare($('compareWindow'), mask);
+const renderSdp = createSdpView($('panel-sdp'), mask);
+let alerts = () => null; // set at the end of this file, once the settings are loaded
+const happened = (peer) => mask(markers(peer, alerts()));
 let tab = 'graphs';
 
 // ---------- live data ----------
@@ -212,6 +221,17 @@ function renderTables(peer) {
   $('servers').textContent = `${mask(servers.join(', ')) || 'None configured'}. Transport policy: ${peer.config?.iceTransportPolicy ?? 'all'}.`;
 }
 
+/** The marks of the graphs as a list, for keyboards, touch and paper. */
+function renderHappened(peer, list) {
+  const [first, last] = [peer.samples[0]?.t, peer.samples.at(-1)?.t];
+  const items = list.filter((m) => m.t >= first && m.t <= last).slice(-100).map((m, i) => ({ ...m, key: `${peer.id} ${m.t} ${m.label} ${i}` }));
+  $('happenedBox').hidden = !items.length;
+  sync($('happened'), items, (m) => {
+    const show = () => setHover(m.t);
+    return el('li', {}, el('button', { type: 'button', onpointerenter: show, onpointerleave: clearHover, onfocus: show, onblur: clearHover, onclick: show }, el('span', {}, clock(m.t)), el('span', { className: `dot ${m.level}` }), m.detail ? `${m.label}: ${m.detail}` : m.label));
+  }, () => {});
+}
+
 function renderLogs(peer) {
   const signature = `${peer.id} ${peer.events.at(-1)?.seq} ${$('mask').checked} ${viewedName}`;
   if (tab === 'log' && $('log').dataset.signature !== signature) {
@@ -237,11 +257,15 @@ function render() {
   if (!shown) pinned = false;
   if (!shown || (!pinned && shown.state !== 'connected')) selected = (peers.findLast((p) => p.state === 'connected') ?? shown ?? peers.at(-1))?.id ?? null;
   renderPeerList(peers);
+  renderCaptures($('captures'), session.captures, mask);
   const whole = peers.find((p) => p.id === selected);
   const peer = whole && { ...whole, samples: inRange(whole.samples, range.get()) }; // everything below shows the chosen period
   $('empty').hidden = Boolean(peer);
+  $('empty').querySelector('h2').textContent = viewed ? 'No WebRTC connection in here' : 'Waiting for a WebRTC connection';
+  $('empty').querySelector('p').hidden = Boolean(viewed);
   $('content').hidden = !peer;
-  $('export').disabled = $('report').disabled = !peer;
+  $('export').disabled = !peer && !session.captures.length;
+  $('report').disabled = $('compare').disabled = !peer;
   if (!peer) return;
   range.describe(whole.samples, peer.samples);
   const [first, last] = [peer.samples[0]?.t, peer.samples.at(-1)?.t];
@@ -249,14 +273,17 @@ function render() {
   renderTiles(peer, whole);
   renderCable(peer);
   renderLanes(peer);
-  itemWindow.update(peers, Boolean(viewed), (samples) => inRange(samples, range.get()));
+  itemWindow.update(peers, Boolean(viewed), (samples) => inRange(samples, range.get()), happened);
   renderFindings(peer);
+  const marks = happened(whole);
+  renderHappened(peer, marks);
   for (const c of charts) {
     c.node.hidden = c.forData && !peer.samples.some((s) => s.channels?.length);
-    if (!c.node.hidden) c.update(peer.samples);
+    if (!c.node.hidden) c.update(peer.samples, marks);
   }
   renderTables(peer);
   renderLogs(peer);
+  if (tab === 'sdp') renderSdp(whole);
 }
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -310,8 +337,7 @@ $('file').onchange = async (e) => {
   e.target.value = '';
   if (!file) return;
   try {
-    const session = parseSession(await file.text());
-    view(session, `File: ${file.name}`);
+    view(await readFile(file), `File: ${file.name}`);
   } catch (err) { alert(`Could not import ${file.name}. ${err.message}`); }
 };
 
@@ -333,6 +359,7 @@ $('export').onchange = (e) => {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 const openTools = (servers) => chrome.tabs.create({ url: `${chrome.runtime.getURL('ui/tools.html')}${servers ? `?${new URLSearchParams({ servers })}` : ''}` });
+$('compare').onclick = () => compare(current(), current().peers.find((p) => p.id === selected));
 $('tools').onclick = () => openTools();
 $('report').onclick = () => print(); // the print stylesheet is the report; "Save as PDF" is built into the browser
 
@@ -402,10 +429,10 @@ form.onsubmit = async (e) => {
 
 // ---------- start ----------
 
-if (COFFEE_URL) Object.assign($('coffee'), { href: COFFEE_URL, hidden: false });
 const saved = await chrome.storage.local.get(['mask', 'push']);
 $('mask').checked = saved.mask ?? true;
 if (saved.push?.enabled) setPush(saved.push);
+alerts = await createAlerts($('alertsDialog'), $('alerts'), () => render());
 recording = (await chrome.storage.session.get(recordingKey))[recordingKey] ?? null;
 render();
 if (params.get('recording')) viewRecording(params.get('recording'));

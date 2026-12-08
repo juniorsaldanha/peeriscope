@@ -8,9 +8,9 @@ h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 8px 0; }
 dd { margin: 0; font-weight: 600; }
 #finding { border-top: 1px solid var(--grid); padding-top: 8px; overflow-wrap: anywhere; }
-#error { color: var(--critical); font-size: 12px; }
+#error, #capture { color: var(--error); font-size: 12px; }
 #waiting { font-size: 12px; }
-#waiting:empty, #error:empty { display: none; }
+#waiting:empty, #error:empty, #capture:empty { display: none; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hint { margin: 0; }
 button:disabled { opacity: .5; cursor: default; }

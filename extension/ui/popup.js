@@ -1,4 +1,5 @@
 import { newSession, closeSilent, maskIps } from '../core/session.js';
+import { explainCapture } from '../core/capture.js';
 import { diagnose, grade } from '../core/quality.js';
 import * as recordings from '../recordings.js';
 import { el } from './dom.js';
@@ -40,6 +41,8 @@ function render() {
     const [worst] = diagnose(peer);
     $('finding').replaceChildren(...(worst ? [el('span', { className: `dot ${worst.level}` }), maskIps(worst.title)] : ['No problems found so far.']));
   }
+  const asked = session.captures.at(-1);
+  $('capture').textContent = asked?.state === 'failed' ? `The last request for ${asked.what} failed. ${explainCapture(asked).title}.` : '';
   $('record').textContent = recording ? `Stop ${duration(Date.now() - recording.from)}` : 'Record';
   $('record').classList.toggle('recording', Boolean(recording));
   $('record').disabled = !reachable && !recording;

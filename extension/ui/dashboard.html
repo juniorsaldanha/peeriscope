@@ -16,7 +16,7 @@
     <div class="actions">
       <button id="record" class="primary">Record</button>
       <button id="live" hidden>Back to live</button>
-      <button id="import">Import</button>
+      <button id="import" title="A Peeriscope recording, or a dump from chrome://webrtc-internals">Import</button>
       <select id="export" aria-label="Export data">
         <option value="">Export…</option>
         <option value="json">Recording (JSON, can be imported)</option>
@@ -25,10 +25,12 @@
         <option value="otlp">OpenTelemetry (OTLP JSON)</option>
       </select>
       <button id="report">PDF report</button>
+      <button id="compare">Compare</button>
+      <button id="alerts">Alerts</button>
       <button id="push">Push metrics</button>
       <button id="tools">Network tools</button>
-      <a id="coffee" target="_blank" rel="noopener" hidden>Buy me a coffee</a>
-      <input id="file" type="file" accept=".json,application/json" hidden>
+      <a id="coffee" href="https://buymeacoffee.com/umsaldanha" target="_blank" rel="noopener">Buy me a coffee</a>
+      <input id="file" type="file" accept=".json,.gz,.txt,application/json,application/gzip" hidden>
     </div>
   </header>
 
@@ -44,6 +46,8 @@
 
     <main>
       <p id="period"></p>
+
+      <details id="captures" hidden><summary></summary><div class="scroll"><table></table></div></details>
 
       <section id="empty">
         <h2>Waiting for a WebRTC connection</h2>
@@ -71,10 +75,12 @@
           <button role="tab" data-tab="values" aria-controls="panel-values" aria-selected="false" tabindex="-1">All values</button>
           <button role="tab" data-tab="names" aria-controls="panel-names" aria-selected="false" tabindex="-1">Names and tags</button>
           <button role="tab" data-tab="network" aria-controls="panel-network" aria-selected="false" tabindex="-1">Network</button>
+          <button role="tab" data-tab="sdp" aria-controls="panel-sdp" aria-selected="false" tabindex="-1">SDP changes</button>
           <button role="tab" data-tab="log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log</button>
           <button role="tab" data-tab="raw" aria-controls="panel-raw" aria-selected="false" tabindex="-1">Raw stats</button>
         </div>
-        <div role="tabpanel" id="panel-graphs"><div id="charts" class="charts"></div></div>
+        <div role="tabpanel" id="panel-graphs"><div id="charts" class="charts"></div>
+          <section id="happenedBox"><h2>What happened</h2><ol id="happened"></ol></section></div>
         <div role="tabpanel" id="panel-values" class="off">
           <section><h2>Summary</h2><div class="scroll"><table id="summary"></table></div></section>
           <section><h2>Audio and video, latest values</h2><div class="scroll"><table id="streams"></table></div></section>
@@ -89,6 +95,12 @@
           <section><h2>Local candidates</h2><div class="scroll"><table id="localCandidates"></table></div></section>
           <section><h2>Remote candidates</h2><div class="scroll"><table id="remoteCandidates"></table></div></section>
           <section><h2>ICE servers</h2><p id="servers"></p><button id="testServers" type="button">Test these servers</button></section>
+        </div>
+        <div role="tabpanel" id="panel-sdp" class="off">
+          <p class="hint" data-part="few">There is nothing to compare yet. This needs two negotiated descriptions, such as an offer and an answer.</p>
+          <div class="pick" data-part="pick"><label>From <select data-part="from"></select></label><label>to <select data-part="to"></select></label></div>
+          <ul data-part="changes"></ul>
+          <div data-part="diff"></div>
         </div>
         <div role="tabpanel" id="panel-log" class="off"><div class="scroll tall"><table id="log"></table></div></div>
         <div role="tabpanel" id="panel-raw" class="off"><pre id="raw"></pre></div>
@@ -111,6 +123,43 @@
         <div data-part="view"></div>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="compareWindow" aria-labelledby="compareTitle">
+    <div class="window">
+      <div class="window-head">
+        <div><h2 id="compareTitle">Compare connections</h2><p>All data of both connections, whatever period the page shows</p></div>
+        <form method="dialog"><button>Close</button></form>
+      </div>
+      <div class="window-body">
+        <div class="sides">
+          <div><span class="key a"></span><b>A</b> <span data-part="a"></span></div>
+          <div><span class="key b"></span><b>B</b> <select data-part="source" aria-label="Where B comes from"></select> <select data-part="connection" aria-label="Connection B"></select> <button type="button" data-part="browse">Open a file</button></div>
+        </div>
+        <input type="file" data-part="file" accept=".json,.gz,.txt,application/json,application/gzip" hidden>
+        <p class="error" data-part="error" role="alert"></p>
+        <p class="hint" data-part="none">Choose what to compare with: another connection, a recording, or a file from the other side of the call.</p>
+        <div data-part="result" hidden>
+          <div class="switch" role="group" aria-label="Line up by"><button type="button" data-align="start">Both from their start</button><button type="button" data-align="clock" title="Only for connections that were open at the same time">By time of day</button></div>
+          <div class="scroll"><table data-part="table"></table></div>
+          <div class="charts" data-part="charts"></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="alertsDialog" aria-labelledby="alertsTitle">
+    <form method="dialog">
+      <h2 id="alertsTitle">Alerts</h2>
+      <div data-part="rules"></div>
+      <p class="hint">You get a notification for every tab where you opened Peeriscope, until the tab closes. All but "Connection lost" are also marked on graphs, in recordings too.</p>
+      <p class="error" data-part="error" role="alert"></p>
+      <div class="actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="off" formnovalidate>Turn off</button>
+        <button class="primary" value="save">Turn on</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="pushDialog" aria-labelledby="pushTitle">

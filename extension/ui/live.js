@@ -1,5 +1,6 @@
 // Fills a session with what the background worker has collected for a tab, then keeps it up to date.
-import { ingest, mergeChunk } from '../core/session.js';
+import { mergeCaptures } from '../core/capture.js';
+import { closeFrame, ingest, mergeChunk } from '../core/session.js';
 
 export async function follow(tabId, session, onData) {
   let queue = []; // messages that arrive while the history is still loading
@@ -10,7 +11,7 @@ export async function follow(tabId, session, onData) {
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (sender.tab?.id !== tabId || (msg?.type !== 'peers' && msg?.type !== 'hello')) return;
     reply({ watching: true });
-    if (msg.type === 'hello') return;
+    if (msg.type === 'hello') { closeFrame(session, sender.frameId); return; }
     if (queue) { queue.push([msg, sender.frameId]); return; }
     take(msg, sender.frameId);
     onData();
@@ -22,6 +23,7 @@ export async function follow(tabId, session, onData) {
     port.onMessage.addListener((m) => {
       if (m.peers) { mergeChunk(session, m.peers); return; }
       if (m.page?.url) session.page = m.page;
+      session.captures = mergeCaptures(m.captures, session.captures);
       port.disconnect();
       resolve();
     });

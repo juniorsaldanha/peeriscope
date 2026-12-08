@@ -2,7 +2,7 @@
 :root {
   color-scheme: light;
   --page: #eaf0f5; --surface: #fff; --ink: #14212d; --ink-2: #566573; --grid: #e1e8ee; --axis: #b4c1cc; --border: #d3dde5;
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --accent: #1b64be; --select: #dceafb;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #8b5cf6; --accent: #1b64be; --select: #dceafb;
   --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --none: #b4c1cc; --error: #b92b2c;
 }
 /* "screen" keeps the PDF report light. */
@@ -10,7 +10,7 @@
   :root {
     color-scheme: dark;
     --page: #0a141e; --surface: #12202e; --ink: #e9f0f6; --ink-2: #9aabba; --grid: #223445; --axis: #43586b; --border: #223445;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --select: #1a3450; --none: #43586b; --error: #ff8a8a;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #9b74f0; --select: #1a3450; --none: #43586b; --error: #ff8a8a;
   }
 }
 * { box-sizing: border-box; }
@@ -113,6 +113,15 @@ svg .grid { stroke: var(--grid); } svg .axis { stroke: var(--axis); } svg .cross
 figure svg path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .tip { position: absolute; top: 34px; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 9px; font-size: 12px; color: var(--ink-2); white-space: nowrap; z-index: 1; }
 .tip b { color: var(--ink); }
+svg line.mark { stroke: var(--ink-2); stroke-dasharray: 2 3; opacity: .7; }
+svg circle.mark { fill: var(--ink-2); stroke: var(--surface); }
+svg circle.good { fill: var(--good); } svg circle.warning { fill: var(--warning); } svg circle.serious { fill: var(--serious); } svg circle.critical { fill: var(--critical); }
+#happenedBox { margin-top: 20px; }
+#happened { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+#happened button { display: flex; align-items: baseline; gap: 8px; width: 100%; border: 0; background: none; padding: 4px 8px; text-align: left; }
+#happened button:hover { background: var(--select); }
+#happened button span:first-child { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#happened .dot { margin: 0; flex: none; }
 
 .scroll { overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .tall { max-height: 70vh; }
@@ -130,15 +139,28 @@ td.lines { white-space: pre; }
 summary { cursor: pointer; }
 pre { margin: 0; padding: 12px 14px; overflow: auto; max-height: 70vh; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font: 11px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 
+#captures { margin-bottom: 20px; }
+#captures .scroll { margin-top: 8px; }
+#captures td:nth-child(n+5) { white-space: normal; overflow-wrap: anywhere; min-width: 220px; }
+#captures td p { color: var(--ink-2); }
+.pick { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+#panel-sdp ul { margin: 14px 0 18px; padding-left: 20px; }
+.diff { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 0; font: 11px/1.6 ui-monospace, Menlo, Consolas, monospace; }
+.diff > * { display: block; padding: 0 12px; text-decoration: none; overflow-wrap: anywhere; white-space: pre-wrap; }
+.diff ins { background: color-mix(in srgb, var(--good) 18%, transparent); }
+.diff del { background: color-mix(in srgb, var(--critical) 16%, transparent); }
+.diff .same { color: var(--ink-2); }
+
 dialog { border: 1px solid var(--axis); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 0; box-shadow: 0 24px 70px rgb(4 16 28 / .45); }
 dialog::backdrop { background: rgb(4 16 28 / .5); }
 dialog h2 { font-size: 16px; margin: 0; }
 
 /* Window of one track or channel */
-#item { width: min(1180px, 95vw); height: min(860px, 92vh); overflow: hidden; }
+#item, #compareWindow { width: min(1180px, 95vw); height: min(860px, 92vh); overflow: hidden; }
 .window { display: flex; flex-direction: column; height: 100%; }
 .window-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); }
 .window-head > div:nth-child(2) { flex: 1; min-width: 0; }
+.window-head form { margin-left: auto; }
 .window-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .window-head p { color: var(--ink-2); font-size: 12px; }
 .switch { display: flex; }
@@ -168,10 +190,17 @@ dialog h2 { font-size: 16px; margin: 0; }
 .history td { padding: 4px 8px; }
 .history tbody tr:hover { background: var(--select); }
 
-#pushDialog { width: min(520px, 94vw); padding: 20px; }
+.sides { display: grid; gap: 10px; }
+.sides select { max-width: min(100%, 360px); }
+.key.a { background: var(--s3); } .key.b { background: var(--s4); }
+[data-part=result] > * { margin-bottom: 16px; }
+.window-body > .error:empty { display: none; }
+.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.rule input[type=number] { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 3px 6px; width: 70px; }
+#pushDialog, #alertsDialog { width: min(520px, 94vw); padding: 20px; }
 #pushDialog label { display: grid; gap: 4px; margin-top: 12px; }
 #pushError { color: var(--error); margin: 8px 0; }
-#pushDialog .actions { justify-content: flex-end; }
+dialog .actions { margin-top: 12px;  justify-content: flex-end; }
 
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -190,7 +219,7 @@ dialog h2 { font-size: 16px; margin: 0; }
   .layout { display: block; padding: 8px 0 0; }
   .title { max-width: none; }
   .title p { white-space: normal; overflow-wrap: anywhere; }
-  header .actions, nav, [role=tablist], .range, #panel-log, #panel-raw, .tip, .cross, .flow .hint, #testServers, dialog { display: none !important; }
+  header .actions, nav, [role=tablist], .range, #panel-log, #panel-raw, #panel-sdp, .tip, .cross, .flow .hint, #testServers, dialog { display: none !important; }
   [role=tabpanel] { display: block !important; margin-bottom: 16px; }
   #period { display: block; margin-bottom: 8px; font-size: 11px; color: var(--ink-2); }
   main section { margin-bottom: 14px; }
@@ -199,7 +228,7 @@ dialog h2 { font-size: 16px; margin: 0; }
   .flow, .lane { break-inside: avoid; }
   .directions { grid-template-columns: 1fr 1fr; }
   .charts { grid-template-columns: 1fr 1fr; }
-  .scroll { overflow: visible; }
+  .scroll, #happened { overflow: visible; max-height: none; }
   table { font-size: 9px; }
   th, td, #tracks td:last-child, #tags td:last-child { padding: 3px 5px; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
   tr, li { break-inside: avoid; }
