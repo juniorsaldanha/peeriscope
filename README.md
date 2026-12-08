@@ -30,9 +30,13 @@ A periscope for your peer connections. Peeriscope is a browser extension that sh
 - **PDF report**: choose "Save as PDF" in the print dialog. It covers the selected connection.
 - **Push metrics live** to an OpenTelemetry collector, Prometheus 3 or a Pushgateway.
 
-## Install from source
+## Install
 
-There is no build step.
+Download [peeriscope.zip](https://github.com/juniorsaldanha/peeriscope/releases/latest/download/peeriscope.zip) from the latest release and unzip it into a folder you will keep. In Chrome, Edge or Brave (121+), open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and pick that folder. This copy does not update itself; new versions are on the [releases page](https://github.com/juniorsaldanha/peeriscope/releases).
+
+### From source
+
+There is no build step for Chrome.
 
 - **Chrome, Edge, Brave (121+)**: open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and pick the `extension` folder.
 - **Firefox (140+)**: run `npm run firefox`, open `about:debugging#/runtime/this-firefox`, choose *Load Temporary Add-on* and pick `dist/firefox/manifest.json`. This build passes Mozilla's linter, but Firefox has not been tested by hand yet.

@@ -1,6 +1,6 @@
 # Publishing by tag
 
-Pushing a tag like `v0.3.1` runs the tests, builds the zip and submits it to the Chrome Web Store for review. The store publishes it by itself after approval, with the visibility set in the dashboard.
+Pushing a tag like `v0.3.1` runs the tests, builds the zip, creates a GitHub release with it and submits it to the Chrome Web Store for review. Without the variable `CWS_EXTENSION_ID`, only the GitHub release is made. The store publishes it by itself after approval, with the visibility set in the dashboard.
 
 ## Release
 

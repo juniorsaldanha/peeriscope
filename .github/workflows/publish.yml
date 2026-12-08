@@ -1,20 +1,21 @@
-name: Publish to the Chrome Web Store
+name: Release
 
 on:
   push:
     tags: ['v*']
-  workflow_dispatch: # only checks that the access works
+  workflow_dispatch: # publishes nothing, only checks the build and the access to the store
 
 permissions:
   contents: read
-  id-token: write # lets Google Cloud recognize this repository, so no key is stored
 
 concurrency: publish
 
 jobs:
-  publish:
+  github:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write # creates the release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -31,6 +32,26 @@ jobs:
               exit 1
             fi
           done
+      - run: npm run zip
+      - name: Create the GitHub release
+        if: github.event_name == 'push'
+        run: gh release create "$GITHUB_REF_NAME" peeriscope.zip --verify-tag --title "Peeriscope $GITHUB_REF_NAME" --notes-file store/release-notes.md --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  store:
+    needs: github
+    if: vars.CWS_EXTENSION_ID != '' # skipped until the store is set up, see store/automation.md
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # lets Google Cloud recognize this repository, so no key is stored
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - run: npm run zip
       - id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
