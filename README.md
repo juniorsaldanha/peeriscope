@@ -33,6 +33,10 @@ A periscope for your peer connections. Peeriscope is a browser extension that sh
 
 ## Install
 
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/neknkjfgjldngifmbpodigkaaibmmkhc). It works in Chrome, Edge and Brave 121 or newer, and updates itself.
+
+### Without the store
+
 Download [peeriscope.zip](https://github.com/juniorsaldanha/peeriscope/releases/latest/download/peeriscope.zip) from the latest release and unzip it into a folder you will keep. In Chrome, Edge or Brave (121+), open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and pick that folder. This copy does not update itself; new versions are on the [releases page](https://github.com/juniorsaldanha/peeriscope/releases).
 
 ### From source
