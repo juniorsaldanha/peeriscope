@@ -11,7 +11,9 @@ const $ = (id) => document.getElementById(id);
 const session = newSession();
 const host = (url) => { try { return new URL(url).host; } catch { return ''; } };
 // "?tab=" lets tests open this page outside the toolbar.
-const tabId = Number(new URLSearchParams(location.search).get('tab')) || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+const query = new URLSearchParams(location.search);
+const pinned = query.has('pinned'); // in the side panel, which stays open while the user works on the page
+const tabId = Number(query.get('tab')) || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
 const key = `rec:${tabId}`;
 let recording = (await chrome.storage.session.get(key))[key] ?? null;
 let reachable = false;
@@ -62,14 +64,29 @@ const send = async (msg) => {
   return result;
 };
 $('record').onclick = async () => { if (!(await send({ type: recording ? 'stop' : 'record' }))?.error) askDonation(); };
-$('open').onclick = async () => { if (!(await send({ type: 'open' }))?.error) close(); };
+const done = () => { if (!pinned) close(); };
+$('open').onclick = async () => { if (!(await send({ type: 'open' }))?.error) done(); };
+
+// Both browsers want these calls right in the click, so nothing is awaited before them.
+document.body.classList.toggle('pinned', pinned);
+$('pin').ariaPressed = String(pinned);
+$('pin').title = $('pin').ariaLabel = pinned ? 'Close the side panel' : 'Keep open beside the page';
+$('pin').onclick = () => {
+  const panel = `ui/popup.html?${new URLSearchParams({ tab: tabId, pinned: '' })}`;
+  const firefox = chrome.sidebarAction;
+  const calls = pinned
+    ? [firefox ? firefox.close() : chrome.sidePanel.setOptions({ tabId, enabled: false })]
+    : firefox ? [firefox.setPanel({ tabId, panel: `/${panel}` }), firefox.open()]
+      : [chrome.sidePanel.setOptions({ tabId, path: panel, enabled: true }), chrome.sidePanel.open({ tabId })];
+  Promise.all(calls).then(() => { if (!pinned) close(); }, (err) => { $('error').textContent = `Could not open the side panel. ${err.message}`; });
+};
 
 async function renderRecent() {
   const busy = Object.entries(await chrome.storage.session.get()).filter(([k]) => k.startsWith('rec:')).map(([, v]) => v.id);
   const items = (await recordings.list()).filter((r) => !busy.includes(r.id));
   $('recent').hidden = !items.length;
   $('recent').querySelector('ul').replaceChildren(...items.map((r) => el('li', {}, el('button', {
-    onclick: () => send({ type: 'open', tabId: null, recording: r.id }).then(() => close()),
+    onclick: () => send({ type: 'open', tabId: null, recording: r.id }).then(done),
   }, `${new Date(r.startedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}, ${host(r.page.url) || 'unknown site'}${r.endedAt ? `, ${duration(r.endedAt - r.startedAt)}` : ''}`))));
   $('clear').onclick = async () => {
     for (const r of items) await recordings.remove(r.id);

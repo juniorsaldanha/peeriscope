@@ -72,6 +72,12 @@ When the user clicks the icon on a tab that was open before the extension was in
 Used with activeTab, and only after the user clicks the icon, to insert the extension's own packaged scripts into a tab that was open before the extension was installed or updated. No other code is inserted.
 ```
 
+**sidePanel**
+
+```text
+Shows the extension's own summary of the call in the browser's side panel when the user clicks the pin button, so it stays visible while they use the page. It shows nothing else and changes nothing on the page.
+```
+
 **notifications** (optional)
 
 ```text

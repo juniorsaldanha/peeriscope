@@ -10,7 +10,7 @@ A periscope for your peer connections. Peeriscope is a browser extension that sh
 
 ## What it does
 
-- **Quick popup**: click the icon for the current site's score, key numbers and worst problem. Record from there, or open the full dashboard.
+- **Quick popup**: click the icon for the current site's score, key numbers and worst problem. Record from there, or open the full dashboard. Pin it to keep it open in the side panel while you use the page.
 - **Live dashboard**: quality score, bitrate, data sent and received, loss, RTT, jitter, frame rate, per-stream details and the selected ICE path, for every peer connection in a tab, iframes included.
 - **Clean history**: remove all ended connections from the list at once, or one by one with the bin. Recordings are kept.
 - **Any period**: show the last 1, 5, 15, 30 or 60 minutes, everything, or a custom range, in all graphs at once. Data keeps coming in while you work in other tabs, up to 2 hours live and without limit in recordings.

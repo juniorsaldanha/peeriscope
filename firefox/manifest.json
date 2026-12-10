@@ -6,6 +6,7 @@
   "description": "Live dashboard, recording, quality analysis and metrics export for WebRTC sessions.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "Peeriscope", "default_popup": "ui/popup.html" },
+  "sidebar_action": { "default_title": "Peeriscope", "default_panel": "ui/popup.html?pinned", "default_icon": "icons/48.png", "open_at_install": false },
   "background": { "scripts": ["background.js"], "type": "module" },
   "permissions": ["storage", "activeTab", "scripting"],
   "optional_permissions": ["notifications"],

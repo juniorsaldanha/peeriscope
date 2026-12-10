@@ -369,8 +369,8 @@ test('capture requests are merged and survive export', () => {
 
 test('the Chrome and Firefox manifests only differ where the browsers do', () => {
   const shared = (dir) => {
-    const { background, minimum_chrome_version, browser_specific_settings, ...rest } = JSON.parse(readFileSync(new URL(`../${dir}/manifest.json`, import.meta.url)));
-    return rest;
+    const { background, minimum_chrome_version, browser_specific_settings, sidebar_action, ...rest } = JSON.parse(readFileSync(new URL(`../${dir}/manifest.json`, import.meta.url)));
+    return { ...rest, permissions: rest.permissions.filter((p) => p !== 'sidePanel') }; // Firefox has sidebar_action instead
   };
   assert.deepEqual(shared('firefox'), shared('extension'));
   assert.equal(shared('extension').version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version, 'use `npm version` to change the version');
